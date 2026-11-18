@@ -169,6 +169,12 @@ body {
   flex: none;
 }
 
+.bar-version {
+  flex: none;
+  font-family: var(--font-data);
+  font-size: 11px;
+}
+
 /* 主题切换与帮助属于窗口级操作，固定在业务按钮与窗口控制之间。 */
 .theme-toggle,
 .help-btn {

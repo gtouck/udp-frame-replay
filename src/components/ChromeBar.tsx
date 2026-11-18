@@ -1,5 +1,6 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { useState } from "react";
+import { version as appVersion } from "../../src-tauri/tauri.conf.json";
 import {
   closeFile,
   guessParse,
@@ -117,6 +118,9 @@ export default function ChromeBar() {
       />
       <span className="bar-title" data-tauri-drag-region>
         数据帧回放
+      </span>
+      <span className="bar-version" data-tauri-drag-region>
+        v{appVersion}
       </span>
 
       <span
