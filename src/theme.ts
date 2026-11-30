@@ -13,6 +13,31 @@ export type Theme = (typeof THEMES)[number]["id"];
 export const THEME_CHANGE_EVENT = "app-theme-change";
 
 const STORAGE_KEY = "udp-frame-replay.theme";
+const TINT_KEY = "udp-frame-replay.glass-tint";
+export const GLASS_TINTS = [
+  { id: "clear", label: "清透" },
+  { id: "sand", label: "暖砂" },
+  { id: "sage", label: "鼠尾草" },
+] as const;
+export type GlassTint = (typeof GLASS_TINTS)[number]["id"];
+
+export function readGlassTint(): GlassTint {
+  try {
+    const stored = localStorage.getItem(TINT_KEY);
+    return GLASS_TINTS.find(({ id }) => id === stored)?.id ?? "clear";
+  } catch {
+    return "clear";
+  }
+}
+
+export function selectGlassTint(tint: GlassTint) {
+  document.documentElement.dataset.glassTint = tint;
+  try {
+    localStorage.setItem(TINT_KEY, tint);
+  } catch {
+    // 当前会话仍保留用户选择。
+  }
+}
 
 export function readTheme(): Theme {
   // 指定样式的开发预览链接只覆盖首次显示，不改写用户偏好。

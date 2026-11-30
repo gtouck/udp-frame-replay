@@ -55,6 +55,20 @@ try {
   assert.equal(await picker.getAttribute("aria-label"), "界面主题，当前为Windows 98");
   await page.goto(preview);
   assert.equal(await picker.getAttribute("aria-label"), "界面主题，当前为亮色");
+  await selectTheme("glass");
+  await picker.click();
+  const tints = menu.getByRole("group", { name: "玻璃色调" });
+  const materials = new Set();
+  for (const name of ["清透", "暖砂", "鼠尾草"]) {
+    const option = tints.getByRole("menuitemradio", { name, exact: true });
+    await option.click();
+    assert.equal(await option.getAttribute("aria-checked"), "true");
+    materials.add(await menu.evaluate((el) => getComputedStyle(el).backgroundColor));
+  }
+  assert.equal(materials.size, 3);
+  await page.reload();
+  await picker.click();
+  assert.equal(await tints.getByRole("menuitemradio", { name: "鼠尾草" }).getAttribute("aria-checked"), "true");
   console.log("通过：主题切换、布局、暂停状态保留、刷新恢复及旧预览链接。");
 } finally {
   await browser.close();

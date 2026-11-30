@@ -7,11 +7,12 @@ import "./themes/scope.css";
 import "./themes/ledger.css";
 import "./themes/proof.css";
 import "./themes/glass.css";
-import { applyTheme, readTheme } from "./theme";
+import { applyTheme, readGlassTint, readTheme } from "./theme";
 
 if ("__DESKTOP_ACRYLIC__" in window) {
   document.documentElement.dataset.backdrop = "acrylic";
 }
+document.documentElement.dataset.glassTint = readGlassTint();
 applyTheme(readTheme());
 
 ReactDOM.createRoot(document.getElementById("root")!).render(

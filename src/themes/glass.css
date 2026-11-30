@@ -1,129 +1,142 @@
 [data-sample="glass"] {
-  --sample-page: linear-gradient(145deg, #bfddea, #47708d 40%, #464172 75%);
-  --sample-edge: #7297a9;
-  --sample-bar: #c5eff6;
+  --sample-page: linear-gradient(145deg, #fff 10%, #e4e4e2 48%, #fafafa 70%);
+  --sample-edge: #a9a9a7;
+  --sample-bar: #d2d2d0;
 }
 
 :root[data-theme="glass"] {
-  color-scheme: dark;
-  --chrome: #1e3146;
-  --chrome-hi: #30455e;
-  --screen: #152538;
-  --seam: #40566a;
-  --seam-lit: #698293;
-  --ink: #dfebf5;
-  --ink-bright: #f5f9ff;
-  --ink-dim: #bacbdc;
-  --ink-prefix: #9eafc4;
-  --ink-faint: #8c9eb3;
-  --sig-insert: #91e5c7;
-  --sig-replace: #ffd290;
-  --sig-compute: #b8c9ff;
-  --sig-error: #ffacaa;
-  --sig-live: #86deef;
-  --bar-top: #324b63;
-  --button-hover: #435771;
-  --danger-border: #926374;
-  --insert-border: #578678;
-  --compute-border: #7283ac;
-  --warn-border: #94805e;
-  --row-hover: #23394f;
-  --row-divider: #26394c;
-  --error-bg: #473143;
-  --error-bg-faint: #362c3d;
-  --warn-bg: #403b36;
-  --current-bg: #2d425f;
-  --screen-inset: #08132255;
-  --scroll-thumb: #627991;
-  --scroll-thumb-hover: #91aac0;
+  color-scheme: light;
+  --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI Variable Text", "Segoe UI", var(--font-cjk), sans-serif;
+  --font-label: var(--font-ui);
+  --font-data: "SF Mono", SFMono-Regular, Menlo, Consolas, "IBM Plex Mono", var(--font-cjk), monospace;
+  --glass-material: #f2f2f1;
+  --glass-base: #d0d0ce;
+  --glass-rim: inset 0 1px 0 #ffffffd9, inset 0 -1px 0 #22222212;
+  --chrome: var(--glass-material);
+  --chrome-hi: #fafaf9;
+  --screen: #fcfcfb;
+  --seam: #27272726;
+  --seam-lit: #25252545;
+  --ink: #29292b;
+  --ink-bright: #171719;
+  --ink-dim: #4b4b50;
+  --ink-prefix: #5e5e62;
+  --ink-faint: #717175;
+  --sig-insert: #176547;
+  --sig-replace: #825214;
+  --sig-compute: #145bab;
+  --sig-error: #ab322e;
+  --sig-live: #267152;
+  --bar-top: var(--chrome);
+  --button-hover: #14141410;
+  --danger-border: #bf9391;
+  --insert-border: #91ac9f;
+  --compute-border: #9baac1;
+  --warn-border: #b8a788;
+  --row-hover: #2424240a;
+  --row-divider: #19191912;
+  --error-bg: #f6e1de;
+  --error-bg-faint: #f5e8e6;
+  --warn-bg: #f4ecdc;
+  --current-bg: #dce8f6;
+  --screen-inset: #11111112;
+  --scroll-thumb: #77777788;
+  --scroll-thumb-hover: #525252ac;
   --r: 7px;
-  --glass-rim: inset 0 1px 0 #e6fbff6b, inset 1px 0 0 #b9edfa25,
-    inset 0 -1px 1px #a5a7ff38;
-  --glass-film: linear-gradient(135deg, #ebfbff24, #d0e4ff08 38%, #c1aaff18);
 
-  /* 弧面亮边落在机身上。拖动分隔线时，底色会随面板露出。 */
-  & .app {
-    background:
-      radial-gradient(ellipse at 9% 48%, #204857 0%, #264958 21%, #65919d 22%, #355c72 23%, transparent 38%),
-      radial-gradient(ellipse at 96% 0%, #565580 0%, #3e4467 36%, transparent 64%),
-      #1d354b;
-  }
-  & :is(.config, .screens, .workspace-divider) { background: transparent; }
-  & .workspace-config {
-    background: linear-gradient(155deg, #1e334b75, #132b3a69 58%, #1c263dc4);
+  &[data-glass-tint="sand"] { --glass-material: #f6e6d4; --glass-base: #c7b197; }
+  &[data-glass-tint="sage"] { --glass-material: #e2ecdf; --glass-base: #a7b7a0; }
+
+  & .app { background: linear-gradient(116deg, var(--glass-base), var(--glass-material) 61%, var(--glass-base)); }
+  & :is(.config, .screens, .workspace-divider, .screen) { background: transparent; }
+  & .workspace-config { background: color-mix(in srgb, var(--glass-material) 68%, transparent); }
+  & :is(.bar, .status, .help-head) {
+    background: color-mix(in srgb, var(--glass-material) 77%, transparent);
     box-shadow: var(--glass-rim);
   }
-  & :is(.bar, .status, .screen-head, .group-head, .help-head) {
-    background: var(--glass-film), #213249b8;
-    box-shadow: var(--glass-rim);
+  & .group-head { background: transparent; }
+  & .screen-head {
+    background: color-mix(in srgb, var(--glass-material) 85%, transparent);
+    border-radius: 9px 9px 0 0;
+    box-shadow: inset 0 1px #fffc;
   }
-  & .bar { border-bottom-color: #a1c1d15c; }
-  & .screen {
+  & .screen-body { background: var(--screen); border-radius: 0 0 9px 9px; }
+  & :is(.btn, .status .status-summary, .workspace-config-toggle, .workspace-log-toggle) {
+    background: linear-gradient(#ffffffe6, #ffffff6b);
+    border-radius: 14px;
+    box-shadow: var(--glass-rim), 0 1px 2px #0001;
+  }
+  & .btn[data-primary="true"]:enabled { background: #205fa8; color: white; border-color: transparent; }
+  & .segments {
+    --track-radius: 9px;
+    gap: 2px;
+    padding: 2px;
+    background: color-mix(in srgb, var(--glass-material) 88%, #303033);
+    border: 1px solid #28282b1c;
+    border-radius: var(--track-radius);
+    box-shadow: inset 0 1px 2px #0000000a;
+  }
+  & .segments-inline { --track-radius: 7px; }
+  & .segment {
+    border: 0;
+    border-radius: calc(var(--track-radius) - 3px);
     background: transparent;
-    border-radius: 10px;
-    box-shadow: var(--glass-rim);
   }
-  & .screen-head { border-radius: 10px 10px 0 0; }
-  & .screen-body {
-    background: var(--screen);
-    border-radius: 0 0 9px 9px;
+  & .segment:enabled:hover:not([aria-pressed="true"]) {
+    background: #ffffff42;
+    color: var(--ink);
   }
-  & :is(.btn, .status-summary, .workspace-config-toggle, .workspace-log-toggle) {
-    border-radius: 12px;
-    background: var(--glass-film), #293e53;
-    box-shadow: var(--glass-rim);
+  & .segment[aria-pressed="true"] {
+    color: var(--ink-bright);
+    font-weight: 600;
+    background: linear-gradient(#fff, #fffffff0);
+    box-shadow: 0 0 0 1px #1919190e, 0 1px 2px #19191926;
   }
-  & .btn[data-primary="true"]:enabled, & .segment[aria-pressed="true"] {
-    background: linear-gradient(155deg, #c7f2f6, #9bcde6 63%, #bdc7ef);
-    color: #15283d;
-    border-color: #bddfeb;
+  & .segment:focus-visible {
+    outline: 2px solid var(--sig-compute);
+    outline-offset: -2px;
   }
-  & .btn:enabled:active {
-    box-shadow: inset 0 2px 4px #15294066;
+  & .segment:disabled { opacity: .66; cursor: default; }
+  & .segment:enabled:active {
+    box-shadow: inset 0 1px 2px #0002;
   }
-  & :is(.input, .select) {
-    background-color: #16293a;
-    box-shadow: inset 0 1px 3px #091d3180;
-  }
+  & :is(.input, .select) { background: #ffffffbd; }
   & :is(.theme-menu, .status-panel, .recent-menu, .row-menu, .help-card, .frame-dialog) {
-    background: var(--glass-film), #203348;
-    border-color: #9eb4c7;
-    border-radius: 11px;
-    box-shadow: var(--glass-rim), 0 8px 24px #08142764;
+    background: var(--glass-material);
+    border: 1px solid #87878766;
+    border-radius: 12px;
+    box-shadow: var(--glass-rim), 0 8px 24px #0002;
   }
   & .theme-menu button { border-radius: 7px; }
-  & .theme-menu button[aria-checked="true"] {
-    color: #ecfaff;
-    background: linear-gradient(100deg, #366075, #454d70);
-    box-shadow: var(--glass-rim);
+  & .theme-menu button[aria-checked="true"] { background: #2222220e; color: var(--ink-bright); }
+  & .theme-menu button:is(:hover,:focus-visible) { background: #12121217; }
+  & .theme-check { color: var(--sig-compute); }
+  & .glass-tints {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 3px;
+    padding: 7px 2px 2px;
+    margin-top: 4px;
+    border-top: 1px solid var(--seam);
   }
-  & .theme-check { color: var(--sig-live); }
-  & .status-panel h2 { background: var(--glass-film); }
+  & .glass-tints > span { grid-column: 1 / -1; padding: 0 4px 3px; color: var(--ink-dim); font-size: 11px; }
+  & .glass-tints button { display: block; padding: 5px 0; text-align: center; }
+  & .glass-tints button[aria-checked="true"] { background: #fffc; box-shadow: 0 0 0 1px #0003; }
 }
 
-/* 由 Windows 合成桌面背景。浏览器预览继续使用上面的应用内底色。 */
+/* 在原生窗口里，侧栏和工具栏借用桌面的颜色；数据行用较厚的底色稳定对比度。 */
 @media not (prefers-reduced-transparency: reduce) {
   :root[data-theme="glass"][data-backdrop="acrylic"] {
     color-scheme: only light;
     background: transparent;
-    & body {
-      color-scheme: dark;
-      background: transparent;
-    }
-    & .app {
-      background: linear-gradient(120deg, #162d4347, #14263859 60%, #2927414d);
-    }
-    & .workspace-config { background: #162b405c; }
-    & .screen-body { background: #102032a6; }
+    & body { background: transparent; }
+    & .app { background: color-mix(in srgb, var(--glass-material) 28%, transparent); }
+    & .screen-body { background: #fcfcfbd9; }
   }
-}
-
-/* 浮层单独模糊其下的应用内容。 */
-@supports (backdrop-filter: blur(12px)) {
-  @media not (prefers-reduced-transparency: reduce) {
+  @supports (backdrop-filter: blur(16px)) {
     :root[data-theme="glass"] :is(.theme-menu, .status-panel, .recent-menu, .row-menu, .help-card, .frame-dialog) {
-      background: var(--glass-film), #192e45cb;
-      backdrop-filter: blur(14px) saturate(120%);
+      background: color-mix(in srgb, var(--glass-material) 82%, transparent);
+      backdrop-filter: blur(16px) saturate(115%);
     }
   }
 }

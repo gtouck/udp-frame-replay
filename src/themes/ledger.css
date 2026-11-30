@@ -31,9 +31,7 @@ html:root[data-theme="ledger"] {
   --screen-inset: transparent;
   --scroll-thumb: #859ba1;
   --scroll-thumb-hover: #536f7b;
-  --font-ui: "IBM Plex Sans", "Microsoft YaHei UI", sans-serif;
-  --font-label: "Songti SC", SimSun, "Noto Serif CJK SC", Georgia, serif;
-  --font-data: "IBM Plex Mono", Consolas, "Microsoft YaHei UI", monospace;
+  --font-label: "Source Han Serif SC", "Noto Serif CJK SC", "Songti SC", SimSun, Georgia, serif;
   --r: 0px;
   --ledger-heading: #e3e9e3;
 }

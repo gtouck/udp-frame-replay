@@ -50,9 +50,10 @@
   --scroll-thumb: rgba(107, 118, 132, 0.66);
   --scroll-thumb-hover: rgba(201, 209, 219, 0.82);
 
-  --font-ui: "IBM Plex Sans", system-ui, sans-serif;
-  --font-label: "IBM Plex Sans Condensed", "IBM Plex Sans", system-ui, sans-serif;
-  --font-data: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  --font-cjk: "Source Han Sans SC", "思源黑体", "Noto Sans CJK SC", "Noto Sans SC", "PingFang SC", "Microsoft YaHei UI";
+  --font-ui: "IBM Plex Sans", var(--font-cjk), system-ui, sans-serif;
+  --font-label: "IBM Plex Sans Condensed", var(--font-ui);
+  --font-data: "IBM Plex Mono", Consolas, Menlo, var(--font-cjk), monospace;
 
   --r: 3px; /* 仪器的圆角很紧 */
   --row-h: 22px;
@@ -592,46 +593,6 @@ body {
 }
 
 /* ── 预检结果 ─────────────────────────────────────────────── */
-.preflight {
-  border-bottom: 1px solid var(--seam);
-}
-
-.problem {
-  display: flex;
-  gap: 7px;
-  padding: 7px 10px;
-  font-size: 11px;
-  line-height: 1.5;
-  border-left: 2px solid transparent;
-}
-.problem[data-severity="error"] {
-  background: var(--error-bg);
-  border-left-color: var(--sig-error);
-}
-.problem[data-severity="warn"] {
-  background: var(--warn-bg);
-  border-left-color: var(--sig-replace);
-}
-
-.problem-area {
-  flex: none;
-  font-family: var(--font-label);
-  font-size: 10px;
-  letter-spacing: 0.06em;
-  padding-top: 1px;
-  color: var(--ink-faint);
-}
-.problem[data-severity="error"] .problem-area {
-  color: var(--sig-error);
-}
-.problem[data-severity="warn"] .problem-area {
-  color: var(--sig-replace);
-}
-
-.problem-msg {
-  color: var(--ink);
-}
-
 /* 面板丝印标签：条压体、大写、宽字距 —— 仪器前面板的写法 */
 .group-head {
   width: 100%;

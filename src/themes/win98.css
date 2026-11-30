@@ -32,9 +32,9 @@ html:root[data-theme="win98"] {
   --scroll-thumb: #c0c0c0;
   --scroll-thumb-hover: #d4d4d4;
   --r: 0px;
-  --font-ui: Tahoma, "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+  --font-ui: "MS Sans Serif", "Microsoft Sans Serif", Tahoma, SimSun, "宋体", "Songti SC", serif;
   --font-label: var(--font-ui);
-  --font-data: Consolas, "Cascadia Mono", "Microsoft YaHei UI", monospace;
+  --font-data: "Courier New", "Liberation Mono", SimSun, "宋体", monospace;
   --w98-title: linear-gradient(90deg, #000080, #15539e 56%, #96c6ec);
   --w98-raised: inset 1px 1px #fff, inset -1px -1px #242424,
     inset 2px 2px #dfdfdf, inset -2px -2px #808080;

@@ -31,9 +31,7 @@ html:root[data-theme="scope"] {
   --screen-inset: #050a08;
   --scroll-thumb: #5b7366;
   --scroll-thumb-hover: #96b5a5;
-  --font-ui: "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
-  --font-label: "Arial Narrow", "Microsoft YaHei UI", sans-serif;
-  --font-data: Consolas, "SFMono-Regular", monospace;
+  --font-data: Consolas, "SFMono-Regular", "IBM Plex Mono", var(--font-cjk), monospace;
   --scope-edge: inset 0 1px #ffffff1f, inset 0 -1px #0007;
   --scope-face: linear-gradient(#3a403d, #2b302e);
   --scope-slot: inset 0 1px 3px #0008, inset 0 -1px #ffffff0c;

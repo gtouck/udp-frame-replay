@@ -1,8 +1,9 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { applyTheme, persistTheme, readTheme, THEMES, type Theme } from "../theme";
+import { applyTheme, GLASS_TINTS, persistTheme, readGlassTint, readTheme, selectGlassTint, THEMES, type Theme } from "../theme";
 
 export default function ThemeToggle() {
   const [theme, setTheme] = useState(readTheme);
+  const [tint, setTint] = useState(readGlassTint);
   const [open, setOpen] = useState(false);
   const wrapper = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -70,6 +71,16 @@ export default function ThemeToggle() {
             {label}<span className="theme-check" aria-hidden="true">{id === theme && "✓"}</span>
           </button>
         ))}
+        {theme === "glass" && <div className="glass-tints" role="group" aria-label="玻璃色调">
+          <span aria-hidden="true">玻璃色调</span>
+          {GLASS_TINTS.map(({ id, label }) => (
+            <button key={id} type="button" role="menuitemradio" tabIndex={-1}
+              aria-checked={id === tint} onClick={() => {
+                selectGlassTint(id);
+                setTint(id);
+              }}>{label}</button>
+          ))}
+        </div>}
       </div>}
     </div>
   );

@@ -39,7 +39,7 @@ pub fn run() {
                     .transparent(true)
                     .effects(EffectsBuilder::new()
                         .effect(Effect::Acrylic)
-                        .color(Color(21, 37, 56, 56))
+                        .color(Color(240, 240, 240, 40))
                         .build())
                     .initialization_script("window.__DESKTOP_ACRYLIC__ = true;");
             }
