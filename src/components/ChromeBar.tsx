@@ -39,6 +39,9 @@ export default function ChromeBar() {
 
   const active = isActive(engine);
   const blocked = hasBlockingProblem(problems);
+  const fileReasons = problems.flatMap((p, i) =>
+    p.location.section === "file" ? [`pf-file-message-${i}`] : []
+  ).join(" ");
   const paused = engine?.state === "paused";
   const finished = engine?.state === "finished";
 
@@ -69,6 +72,7 @@ export default function ChromeBar() {
   }
 
   async function pickFile() {
+    if (active) return;
     const picked = await open({
       multiple: false,
       directory: false,
@@ -143,7 +147,14 @@ export default function ChromeBar() {
       </span>
 
       <div className="bar-group">
-        <button className="btn" onClick={pickFile} disabled={active}>
+        <button
+          id="pf-file-open"
+          className="btn"
+          onClick={pickFile}
+          disabled={active && !fileReasons}
+          aria-disabled={active}
+          aria-describedby={fileReasons || undefined}
+        >
           打开文件
         </button>
 

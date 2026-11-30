@@ -104,7 +104,9 @@ try {
   });
   await row.click({ button: "right", position: { x: 110, y: 10 } });
   await page.getByRole("menuitem", { name: "复制选中行" }).click();
-  await page.getByText("该帧已移出缓存，请暂停发送后重新选择", { exact: true }).waitFor();
+  const expiredNotice = "该帧已移出缓存，请暂停发送后重新选择";
+  await page.getByRole("button", { name: `提示 ${expiredNotice}` }).click();
+  await page.getByRole("region", { name: "提示全文" }).getByText(expiredNotice, { exact: true }).waitFor();
   assert.equal(await detail.count(), 0);
   assert.deepEqual(errors, []);
   console.log("通过：完整原文复制、发送帧复制、停止后查看、兼容复制、详情入口、末尾字节和高亮、虚拟滚动、菜单边界、Esc 和缓存过期提示。");

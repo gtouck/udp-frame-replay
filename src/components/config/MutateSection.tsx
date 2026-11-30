@@ -1,3 +1,4 @@
+import { Reasons, useTargetProps } from "./PreflightTarget";
 import {
   isStructural,
   OP_LABEL,
@@ -30,6 +31,7 @@ const ALGOS: { v: ChecksumAlgo; t: string }[] = [
 
 /** 偏移与字节序这类小控件重复出现，抽出来省得每处都写一遍 */
 function Num({
+  id,
   label,
   value,
   onChange,
@@ -43,12 +45,15 @@ function Num({
   title?: string;
   width?: number;
   min?: number;
+  id?: string;
 }) {
+  const props = useTargetProps(id);
   return (
     <label className="mini" title={title}>
       <span className="mini-label">{label}</span>
       <input
         className="input"
+        {...props}
         type="number"
         min={min}
         style={{ width }}
@@ -116,15 +121,18 @@ function Endianness({
 }
 
 function RangeFields({
+  startId,
   range,
   onChange,
 }: {
+  startId: string;
   range: { start: number; end: number };
   onChange: (r: { start: number; end: number }) => void;
 }) {
   return (
     <>
       <Num
+        id={startId}
         label="范围起"
         value={range.start}
         onChange={(start) => onChange({ ...range, start })}
@@ -141,6 +149,8 @@ function RangeFields({
 }
 
 function OpFields({ index, op }: { index: number; op: MutationOp }) {
+  const id = "pf-mutate-" + index;
+  const valueProps = useTargetProps(id + "-value");
   const set = useStore((s) => s.updateMutationOp);
   const p = (patch: Record<string, unknown>) => set(index, patch);
 
@@ -159,6 +169,7 @@ function OpFields({ index, op }: { index: number; op: MutationOp }) {
             <span className="mini-label">字节</span>
             <input
               className="input"
+              {...valueProps}
               value={op.value}
               placeholder="如 5A A5"
               onChange={(e) => p({ value: e.target.value })}
@@ -178,6 +189,7 @@ function OpFields({ index, op }: { index: number; op: MutationOp }) {
           />
           <Num
             label="长度"
+            id={id + "-length"}
             value={op.length}
             min={1}
             onChange={(length) => p({ length })}
@@ -262,7 +274,7 @@ function OpFields({ index, op }: { index: number; op: MutationOp }) {
             onChange={(width) => p({ width })}
           />
           <Endianness value={op.endian} onChange={(endian) => p({ endian })} />
-          <RangeFields range={op.range} onChange={(range) => p({ range })} />
+          <RangeFields startId={id + "-rangeStart"} range={op.range} onChange={(range) => p({ range })} />
           <label className="check check-inline">
             <input
               type="checkbox"
@@ -286,7 +298,7 @@ function OpFields({ index, op }: { index: number; op: MutationOp }) {
             onChange={(algorithm) => p({ algorithm })}
           />
           <Endianness value={op.endian} onChange={(endian) => p({ endian })} />
-          <RangeFields range={op.range} onChange={(range) => p({ range })} />
+          <RangeFields startId={id + "-rangeStart"} range={op.range} onChange={(range) => p({ range })} />
         </>
       );
   }
@@ -299,11 +311,13 @@ function RuleCard({ index }: { index: number }) {
   const move = useStore((s) => s.moveMutationRule);
   const remove = useStore((s) => s.removeMutationRule);
 
+  const id = "pf-mutate-" + index;
+  const card = useTargetProps(id);
   if (!rule) return null;
   const stage = isStructural(rule.op.kind) ? 1 : 2;
 
   return (
-    <div className="rule" data-off={rule.enabled ? undefined : "true"}>
+    <div className="rule" {...card} role="group" aria-label={`第 ${index + 1} 条修改规则`} tabIndex={-1} data-off={rule.enabled ? undefined : "true"}>
       <div className="rule-head">
         <label className="rule-toggle">
           <input
@@ -354,6 +368,10 @@ function RuleCard({ index }: { index: number }) {
       <div className="rule-body rule-body-wrap">
         <OpFields index={index} op={rule.op} />
       </div>
+      <Reasons id={id} />
+      <Reasons id={id + "-value"} />
+      <Reasons id={id + "-length"} />
+      <Reasons id={id + "-rangeStart"} />
     </div>
   );
 }
@@ -361,17 +379,6 @@ function RuleCard({ index }: { index: number }) {
 export default function MutateSection() {
   const rules = useStore((s) => s.mutate.rules);
   const add = useStore((s) => s.addMutationRule);
-
-  // 阶段二按顺序执行，校验和必须最后 —— 长度字段通常也在校验范围内
-  const stage2 = rules
-    .map((r, i) => ({ r, i }))
-    .filter(({ r }) => r.enabled && !isStructural(r.op.kind));
-  let lastChecksum = -1;
-  stage2.forEach(({ r }, i) => {
-    if (r.op.kind === "checksum") lastChecksum = i;
-  });
-  const checksumNotLast =
-    lastChecksum >= 0 && lastChecksum !== stage2.length - 1;
 
   return (
     <>
@@ -382,13 +389,6 @@ export default function MutateSection() {
           {rules.map((_, i) => (
             <RuleCard key={i} index={i} />
           ))}
-
-          {checksumNotLast && (
-            <p className="warn-note">
-              校验和后面还有别的计算值规则。长度字段通常也在校验范围内，
-              校验和排在最后才算得对 —— 用 ↓ 把它移到末尾。
-            </p>
-          )}
 
           <Hint>
             阶段一先改结构，偏移都按原始数据数；阶段二再写计算值，

@@ -1,8 +1,5 @@
 import ChromeBar from "./components/ChromeBar";
-import ConfigPanel from "./components/ConfigPanel";
-import LogView from "./components/LogView";
-import SendView from "./components/SendView";
-import SourceView from "./components/SourceView";
+import Workspace from "./layout/Workspace";
 import StatusBar from "./components/StatusBar";
 import { useEnginePolling } from "./useEnginePolling";
 import { usePreflight } from "./usePreflight";
@@ -14,14 +11,9 @@ export default function App() {
   useSessionPersist();
 
   return (
-    <div className="app">
+    <div className="app workspace-app">
       <ChromeBar />
-      <ConfigPanel />
-      <div className="screens">
-        <SourceView />
-        <SendView />
-        <LogView />
-      </div>
+      <Workspace />
       <StatusBar />
     </div>
   );

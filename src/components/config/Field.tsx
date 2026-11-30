@@ -1,3 +1,4 @@
+import { Reasons, useTargetProps } from "./PreflightTarget";
 import { useId, type ReactNode } from "react";
 
 /** 一个带丝印标签的控件行 */
@@ -16,6 +17,7 @@ export function Field({
         {label}
       </label>
       {children}
+      <Reasons id={htmlFor} />
     </div>
   );
 }
@@ -39,23 +41,27 @@ export function FieldPair({
 }
 
 export function TextField({
+  id: suppliedId,
   label,
   value,
   onChange,
   placeholder,
   disabled,
 }: {
+  id?: string;
   label: string;
   value: string;
   onChange: (v: string) => void;
   placeholder?: string;
   disabled?: boolean;
 }) {
-  const id = useId();
+  const generatedId = useId();
+  const id = suppliedId ?? generatedId;
+  const props = useTargetProps(id);
   return (
     <Field label={label} htmlFor={id}>
       <input
-        id={id}
+        {...props}
         className="input"
         value={value}
         placeholder={placeholder}
@@ -67,6 +73,7 @@ export function TextField({
 }
 
 export function NumberField({
+  id: suppliedId,
   label,
   value,
   onChange,
@@ -75,6 +82,7 @@ export function NumberField({
   disabled,
   suffix,
 }: {
+  id?: string;
   label: string;
   value: number;
   onChange: (v: number) => void;
@@ -83,12 +91,14 @@ export function NumberField({
   disabled?: boolean;
   suffix?: string;
 }) {
-  const id = useId();
+  const generatedId = useId();
+  const id = suppliedId ?? generatedId;
+  const props = useTargetProps(id);
   return (
     <Field label={label} htmlFor={id}>
       <div className="input-group">
         <input
-          id={id}
+          {...props}
           className="input"
           type="number"
           min={min}
@@ -133,30 +143,37 @@ export function Check({
 
 /** 互斥模式选择器 */
 export function Segments<T extends string>({
+  selectedId,
   options,
   value,
   onChange,
   disabled,
 }: {
+  selectedId?: string;
   options: { value: T; label: string }[];
   value: T;
   onChange: (v: T) => void;
   disabled?: boolean;
 }) {
+  const props = useTargetProps(selectedId);
   return (
-    <div className="segments">
-      {options.map((o) => (
-        <button
-          key={o.value}
-          className="segment"
-          aria-pressed={value === o.value}
-          disabled={disabled}
-          onClick={() => onChange(o.value)}
-        >
-          {o.label}
-        </button>
-      ))}
-    </div>
+    <>
+      <div className="segments">
+        {options.map((o) => (
+          <button
+            {...(value === o.value ? props : {})}
+            key={o.value}
+            className="segment"
+            aria-pressed={value === o.value}
+            disabled={disabled}
+            onClick={() => onChange(o.value)}
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
+      <Reasons id={selectedId} />
+    </>
   );
 }
 

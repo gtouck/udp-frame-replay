@@ -23,7 +23,8 @@
 
   --ink: #c9d1db; /* 主读数 */
   --ink-bright: #e8eef5; /* 被采用的数据体，全屏最亮 */
-  --ink-dim: #6b7684; /* 标签、被丢弃的前缀 */
+  --ink-dim: #9aa7b6; /* 次要读数和操作标签 */
+  --ink-prefix: #6b7684;
   --ink-faint: #454d59; /* 尾部忽略内容、禁用态 */
 
   /* 信号色：每个只表示一件事 */
@@ -69,13 +70,14 @@
 
   --ink: #2b3640;
   --ink-bright: #101820;
-  --ink-dim: #5e6b78;
+  --ink-dim: #52616e;
+  --ink-prefix: #5e6b78;
   --ink-faint: #7f8c99;
 
   --sig-insert: #16845e;
   --sig-replace: #9a6206;
   --sig-compute: #246eb7;
-  --sig-error: #c84438;
+  --sig-error: #b43d33;
   --sig-live: #147c67;
 
   --bar-top: #f8fafb;
@@ -416,14 +418,14 @@ body {
   align-items: baseline;
   font-family: var(--font-data);
   font-size: 11px;
-  color: var(--ink-faint);
+  color: var(--ink-dim);
   flex: 1;
   min-width: 0;
   white-space: nowrap;
 }
 
 .bar-dir {
-  color: var(--ink-faint);
+  color: var(--ink-dim);
   overflow: hidden;
   text-overflow: ellipsis;
   min-width: 0;
@@ -567,7 +569,7 @@ body {
 
 .group-caret {
   font-size: 8px;
-  color: var(--ink-faint);
+  color: var(--ink-dim);
   transition: transform 0.12s ease;
 }
 .group-head[aria-expanded="true"] .group-caret {
@@ -699,7 +701,7 @@ body {
 .hint {
   font-size: 11px;
   line-height: 1.45;
-  color: var(--ink-faint);
+  color: var(--ink-dim);
 }
 
 /* ── 筛选规则卡片 ─────────────────────────────────────────── */
@@ -747,7 +749,7 @@ body {
   flex: none;
   font: 500 10px/1 var(--font-label);
   letter-spacing: 0.06em;
-  color: var(--ink-faint);
+  color: var(--ink-dim);
   background: none;
   border: 1px solid var(--seam);
   border-radius: 2px;
@@ -764,7 +766,7 @@ body {
   flex: none;
   font-size: 11px;
   line-height: 1;
-  color: var(--ink-faint);
+  color: var(--ink-dim);
   background: none;
   border: 0;
   padding: 3px 4px;
@@ -839,7 +841,7 @@ body {
   font-family: var(--font-label);
   font-size: 10px;
   letter-spacing: 0.05em;
-  color: var(--ink-faint);
+  color: var(--ink-dim);
 }
 
 .check-inline {
@@ -857,7 +859,7 @@ body {
   padding: 2px 5px;
   border-radius: 2px;
   border: 1px solid var(--seam);
-  color: var(--ink-faint);
+  color: var(--ink-dim);
 }
 .stage-tag[data-stage="1"] {
   color: var(--sig-insert);
@@ -872,7 +874,7 @@ body {
   flex: none;
   font-size: 11px;
   line-height: 1;
-  color: var(--ink-faint);
+  color: var(--ink-dim);
   background: none;
   border: 0;
   padding: 3px 3px;
@@ -938,7 +940,7 @@ body {
 .screen-note {
   font-family: var(--font-data);
   font-size: 11px;
-  color: var(--ink-faint);
+  color: var(--ink-dim);
   font-variant-numeric: tabular-nums;
   margin-left: auto;
 }
@@ -1039,7 +1041,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--ink-faint);
+  color: var(--ink-dim);
   font-size: 12px;
 }
 
@@ -1077,7 +1079,7 @@ body {
   width: 78px;
   padding-right: 10px;
   text-align: right;
-  color: var(--ink-faint);
+  color: var(--ink-dim);
   font-variant-numeric: tabular-nums;
   border-right: 1px solid var(--row-divider);
   margin-right: 10px;
@@ -1094,7 +1096,7 @@ body {
 /* 三段标注：丢弃的前缀退到背景，被采用的数据体最亮 */
 .seg-prefix {
   flex: none;
-  color: var(--ink-dim);
+  color: var(--ink-prefix);
   opacity: 0.55;
 }
 .seg-data {
@@ -1111,7 +1113,7 @@ body {
   flex: none;
   margin-left: auto;
   padding-left: 14px;
-  color: var(--ink-faint);
+  color: var(--ink-dim);
   font-variant-numeric: tabular-nums;
 }
 .row-err {
@@ -1125,101 +1127,245 @@ body {
   grid-area: status;
   display: flex;
   align-items: center;
-  gap: 0;
+  gap: 12px;
+  min-width: 0;
   padding: 0 10px;
   border-top: 1px solid var(--seam);
   background: var(--chrome);
-  font: 400 11px/1 var(--font-data);
+  color: var(--ink);
+  font: 400 12px/1.2 var(--font-data);
   font-variant-numeric: tabular-nums;
-  color: var(--ink-dim);
+  white-space: nowrap;
 }
 
-/* 读数字段定宽，数字跳动时布局绝不重排 */
-.readout {
+.readout,
+.status-target,
+.status-secondary,
+.lamp {
   display: flex;
   align-items: baseline;
-  gap: 6px;
-  padding: 0 12px;
-  border-right: 1px solid var(--seam);
+  gap: 5px;
+}
+
+.readout,
+.lamp,
+.status-summary {
   flex: none;
 }
-.readout:first-of-type {
-  padding-left: 0;
+
+.readout-key,
+.lamp {
+  font-family: var(--font-ui);
 }
 
 .readout-key {
-  font-family: var(--font-label);
-  font-size: 10px;
-  letter-spacing: 0.09em;
-  color: var(--ink-faint);
+  color: var(--ink-dim);
 }
 
-.readout-val {
-  color: var(--ink);
-  min-width: var(--w, auto);
-  text-align: right;
-}
-.readout-val[data-alert="true"] {
-  color: var(--sig-error);
+.status-target {
+  flex: 1 1 24ch;
+  min-width: 15ch;
+  color: var(--ink-bright);
 }
 
-.readout-val[data-clip="true"] {
-  max-width: 48ch;
+.status-clip {
+  min-width: 0;
   overflow: hidden;
-  white-space: nowrap;
   text-overflow: ellipsis;
-  text-align: left;
 }
 
-.status-spacer {
-  flex: 1;
+.status-secondary {
+  gap: 12px;
+}
+
+.readout-value,
+.jitter-value > span {
+  display: inline-block;
+  width: 13ch;
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.jitter-value {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.5ch;
+}
+
+.jitter-value > span {
+  width: 7ch;
 }
 
 .lamp {
-  display: flex;
   align-items: center;
-  gap: 6px;
-  flex: none;
-  padding-left: 12px;
 }
+
 .lamp-dot {
   width: 7px;
   height: 7px;
   border-radius: 50%;
   background: var(--ink-faint);
 }
+
 .lamp[data-state="running"] .lamp-dot {
   background: var(--sig-live);
   box-shadow: 0 0 6px var(--sig-live);
 }
+
 .lamp[data-state="paused"] .lamp-dot {
   background: var(--sig-replace);
 }
-.lamp[data-state="error"] .lamp-dot {
-  background: var(--sig-error);
+
+.tape {
+  flex: none;
+  width: 106px;
+  height: 14px;
 }
-.lamp-text {
-  font-family: var(--font-label);
-  font-size: 10px;
-  letter-spacing: 0.09em;
+
+.status button {
+  font: inherit;
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid var(--seam-lit);
+  border-radius: var(--r);
+  padding: 2px 6px;
+  cursor: pointer;
+}
+
+.status button:hover {
+  background: var(--button-hover);
+}
+
+.status button[data-alert="true"] {
+  color: var(--sig-error);
+}
+
+.status .status-summary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 112px;
+  height: 21px;
+  padding: 0 8px;
+  font: 500 12px var(--font-label);
+  background: var(--chrome-hi);
+}
+
+.summary-state {
+  flex: 1;
+  margin-right: 7px;
+  border-right: 1px solid var(--seam);
+  text-align: left;
+}
+
+.summary-caret {
+  width: 6px;
+  height: 6px;
+  margin-left: 6px;
+  border: solid currentColor;
+  border-width: 1px 1px 0 0;
+  transform: translateY(2px) rotate(-45deg);
+}
+
+.status-summary:hover,
+.status-summary:has(+ :popover-open) {
+  background: var(--button-hover);
+  border-color: var(--ink-dim);
+}
+
+.status-summary:has(+ :popover-open) .summary-caret {
+  transform: translateY(-2px) rotate(135deg);
+}
+
+.status-notice {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  min-width: 8ch;
+  max-width: 32ch;
+  flex: 0 1 auto;
+}
+
+.status-panel {
+  position: fixed;
+  inset: auto 8px 30px auto;
+  margin: 0;
+  width: min(420px, calc(100vw - 16px));
+  max-height: calc(100vh - 56px);
+  overflow: auto;
+  padding: 0;
+  background: var(--screen);
+  color: var(--ink);
+  border: 1px solid var(--seam-lit);
+  border-radius: var(--r);
+  box-shadow: 0 3px 12px var(--screen-inset);
+  font: 400 13px/1.45 var(--font-ui);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.status-panel h2 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0;
+  padding: 6px 12px;
+  background: var(--chrome);
+  border-bottom: 1px solid var(--seam-lit);
+  font: 600 12px/1.4 var(--font-label);
+  color: var(--ink-bright);
+}
+
+.status-panel p {
+  margin: 0;
+  padding: 8px 12px;
+  white-space: pre-wrap;
+}
+
+.panel-state {
+  color: var(--ink-dim);
+  font-weight: 400;
+}
+
+.panel-state[data-alert="true"] {
+  color: var(--sig-error);
+}
+
+.status-metrics,
+.status-metrics dd {
+  margin: 0;
+}
+
+.status-metrics > div {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 1px 12px;
+  padding: 5px 12px;
+  border-bottom: 1px solid var(--seam);
+}
+
+.status-metrics dd {
+  text-align: right;
+  font-family: var(--font-data);
+}
+
+.status-metrics dt {
   color: var(--ink-dim);
 }
 
-/* 时序带：把真实帧间隔画成刻度。抖动看得见，不假装精准。 */
-.tape {
-  flex: none;
-  width: 132px;
-  height: 14px;
-  margin-right: 12px;
-  border-right: 1px solid var(--seam);
-  padding-right: 12px;
+.status-metrics .metric-description {
+  grid-column: 1 / -1;
+  text-align: left;
+  color: var(--ink-dim);
+  font: 12px/1.4 var(--font-ui);
 }
 
-.status-target {
-  flex: none;
-  padding-right: 12px;
-  color: var(--ink-faint);
-  font-size: 11px;
+@media (max-width: 1199px) {
+  .status-secondary {
+    display: none;
+  }
 }
 
 /* ── 顶栏分组分隔 ─────────────────────────────────────────── */
@@ -1248,7 +1394,7 @@ body {
   flex: none;
   font-family: var(--font-label);
   font-size: 11px;
-  color: var(--ink-faint);
+  color: var(--ink-dim);
 }
 
 .unit-select {
@@ -1290,7 +1436,7 @@ body {
   width: 78px;
   padding-right: 10px;
   text-align: right;
-  color: var(--ink-faint);
+  color: var(--ink-dim);
   font-variant-numeric: tabular-nums;
   border-right: 1px solid var(--row-divider);
   margin-right: 10px;
@@ -1353,7 +1499,7 @@ body {
 .dump-len {
   margin-left: auto;
   padding-left: 14px;
-  color: var(--ink-faint);
+  color: var(--ink-dim);
   font-variant-numeric: tabular-nums;
   flex: none;
 }
@@ -1507,7 +1653,7 @@ body {
 
 .log-time {
   flex: none;
-  color: var(--ink-faint);
+  color: var(--ink-dim);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1562,7 +1708,7 @@ body {
 }
 
 .errgroup-lines {
-  color: var(--ink-faint);
+  color: var(--ink-dim);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1811,7 +1957,7 @@ body {
 /* 目录只是用来区分同名文件的，挤不下就从头截断，保留最靠近文件的那几层 */
 .recent-dir {
   overflow: hidden;
-  color: var(--ink-faint);
+  color: var(--ink-dim);
   font-size: 11px;
   direction: rtl;
   text-align: left;

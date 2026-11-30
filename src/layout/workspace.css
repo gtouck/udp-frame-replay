@@ -1,0 +1,114 @@
+.app.workspace-app {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 40px minmax(0, 1fr) 26px;
+  grid-template-areas: "bar" "workspace" "status";
+}
+
+.desktop-workspace {
+  grid-area: workspace;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+}
+
+.workspace-config {
+  position: relative;
+  min-width: 0;
+  background: var(--chrome);
+  border-right: 1px solid var(--seam);
+}
+
+#workspace-config-content,
+#workspace-config-content > .config,
+.workspace-pane > .screen,
+#workspace-log-body > .screen-body {
+  height: 100%;
+}
+
+#workspace-config-content > .config {
+  border-right: 0;
+}
+
+.workspace-config-toggle,
+.workspace-log-toggle {
+  cursor: pointer;
+  background: var(--chrome);
+  color: var(--ink);
+  border: 0;
+}
+
+.workspace-config-toggle {
+  position: absolute;
+  right: 3px;
+  top: 3px;
+  width: 23px;
+  height: 23px;
+  line-height: 18px;
+  font-size: 21px;
+  border-radius: var(--r);
+}
+
+.workspace-config-toggle:hover,
+.workspace-log-toggle:hover {
+  background: var(--button-hover);
+}
+
+.screens.workspace-screens {
+  grid-area: auto;
+  gap: 0;
+}
+
+.workspace-pane,
+#workspace-log-body {
+  min-height: 0;
+  min-width: 0;
+}
+
+#workspace-log-body {
+  flex: 1;
+}
+
+.workspace-log > .screen-head {
+  box-sizing: border-box;
+  height: 34px;
+}
+
+.workspace-divider {
+  position: relative;
+  cursor: row-resize;
+  touch-action: none;
+  user-select: none;
+  background: var(--chrome);
+}
+
+.workspace-divider::after {
+  content: "";
+  position: absolute;
+  inset: 50% 0 auto;
+  height: 1px;
+  background: var(--seam-lit);
+  pointer-events: none;
+}
+
+.workspace-divider[aria-orientation="vertical"] {
+  cursor: col-resize;
+}
+
+.workspace-divider[aria-orientation="vertical"]::after {
+  inset: 0 auto 0 50%;
+  height: auto;
+  width: 1px;
+}
+
+.workspace-divider:hover::after,
+.workspace-divider:focus-visible::after {
+  background: var(--sig-compute);
+}
+
+.workspace-divider:focus-visible,
+.workspace-config-toggle:focus-visible,
+.workspace-log-toggle:focus-visible {
+  outline: 2px solid var(--sig-compute);
+  outline-offset: -2px;
+}

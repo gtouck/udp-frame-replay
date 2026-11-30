@@ -280,7 +280,14 @@ export interface ErrorGroup {
 
 export type Severity = "error" | "warn";
 
+export interface ProblemLocation {
+  section: "file" | "target" | "pacing" | "filter" | "mutate";
+  field: string | null;
+  ruleIndex: number | null;
+}
+
 export interface Problem {
+  location: ProblemLocation;
   severity: Severity;
   /** 问题出在哪一块配置 */
   area: string;

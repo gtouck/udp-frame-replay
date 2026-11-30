@@ -1,0 +1,23 @@
+.preflight .problem {
+  width: 100%;
+  text-align: left;
+  font-family: inherit;
+  border-top: 0;
+  border-right: 0;
+  border-bottom: 0;
+  cursor: pointer;
+}
+.preflight .problem:focus-visible,
+[id^="pf-"]:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+.preflight-reasons p {
+  margin: 3px 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--sig-replace);
+  overflow-wrap: anywhere;
+}
+.preflight-reasons [data-severity="error"] { color: var(--sig-error); }
+.field > .preflight-reasons { grid-column: 1 / -1; }

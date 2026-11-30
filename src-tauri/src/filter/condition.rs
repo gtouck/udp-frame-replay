@@ -12,6 +12,9 @@ pub enum FilterError {
     #[error("第 {index} 条规则的字节值 “{text}” 不是合法的十六进制")]
     BadHex { index: usize, text: String },
 
+    #[error("第 {index} 条规则的掩码 “{text}” 不是合法的十六进制")]
+    BadMask { index: usize, text: String },
+
     #[error("第 {index} 条规则的字节值不能为空")]
     EmptyValue { index: usize },
 
@@ -135,7 +138,7 @@ impl CompiledCondition {
 
                 let mask = match mask {
                     Some(m) if !m.trim().is_empty() => {
-                        let bytes = parse_hex(m).ok_or_else(|| FilterError::BadHex {
+                        let bytes = parse_hex(m).ok_or_else(|| FilterError::BadMask {
                             index,
                             text: m.clone(),
                         })?;

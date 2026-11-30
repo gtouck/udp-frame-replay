@@ -17,6 +17,9 @@ pub enum NetError {
     #[error("地址解析失败：{0}")]
     Resolve(String),
 
+    #[error("地址解析失败：本地绑定地址 {0} 格式无效")]
+    BadBindAddress(String),
+
     #[error("{0} 不是组播地址，组播地址范围是 224.0.0.0 ~ 239.255.255.255")]
     NotMulticast(String),
 
@@ -206,7 +209,7 @@ fn bind_local(socket: &Socket, cfg: &TargetConfig, ipv4: bool) -> Result<(), Net
     let addr: IpAddr = match &cfg.bind_addr {
         Some(s) if !s.trim().is_empty() => s
             .parse()
-            .map_err(|_| NetError::Resolve(format!("本地绑定地址 {s} 格式无效")))?,
+            .map_err(|_| NetError::BadBindAddress(s.clone()))?,
         _ => default_addr,
     };
 

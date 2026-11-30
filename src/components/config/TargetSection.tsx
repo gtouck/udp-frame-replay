@@ -1,3 +1,4 @@
+import { useTargetProps } from "./PreflightTarget";
 import { useEffect, useState } from "react";
 import { networkInterfaces, type InterfaceInfo } from "../../api";
 import { useStore } from "../../store";
@@ -13,6 +14,7 @@ export default function TargetSection() {
     networkInterfaces().then(setIfaces).catch(() => setIfaces([]));
   }, []);
 
+  const bindProps = useTargetProps("pf-target-bindAddr");
   const bindAddr = target.bindAddr ?? "";
   const configuredBindMissing =
     bindAddr !== "" && !ifaces.some((iface) => iface.ip === bindAddr);
@@ -32,6 +34,7 @@ export default function TargetSection() {
       <FieldPair split="addr">
         {target.mode === "unicast" ? (
           <TextField
+            id="pf-target-host"
             label="目标 IP"
             value={target.host}
             onChange={(host) => setTarget({ host } as never)}
@@ -39,6 +42,7 @@ export default function TargetSection() {
           />
         ) : (
           <TextField
+            id="pf-target-group"
             label="组播 IP"
             value={target.group}
             onChange={(group) => setTarget({ group } as never)}
@@ -56,9 +60,9 @@ export default function TargetSection() {
       </FieldPair>
 
       <FieldPair split="addr">
-        <Field label="本地 IP" htmlFor="cfg-bind-addr">
+        <Field label="本地 IP" htmlFor={bindProps.id}>
           <select
-            id="cfg-bind-addr"
+            {...bindProps}
             className="select"
             value={bindAddr}
             onChange={(e) => setTarget({ bindAddr: e.target.value || null })}
@@ -77,6 +81,7 @@ export default function TargetSection() {
         </Field>
 
         <NumberField
+          id="pf-target-bindPort"
           label="端口"
           value={target.bindPort ?? 0}
           min={0}
@@ -89,6 +94,7 @@ export default function TargetSection() {
       {target.mode === "multicast" && (
         <>
           <NumberField
+            id="pf-target-ttl"
             label="TTL"
             value={target.ttl}
             min={1}

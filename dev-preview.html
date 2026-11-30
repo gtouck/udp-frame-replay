@@ -272,20 +272,22 @@
                 out.push({
                   severity: "warn",
                   area: "节奏控制",
+                  location: { section: "pacing", field: "intervalUs", ruleIndex: null },
                   message:
                     "间隔为 0 表示全速发送，实际速率取决于网卡和内核，很可能出现缓冲满丢帧",
                 });
-              const bad = (c.filter?.rules ?? []).some(
+              const bad = (c.filter?.rules ?? []).findIndex(
                 (r) =>
                   r.enabled &&
                   r.condition.kind === "bytes" &&
                   /[^0-9a-fA-F\s:,-]/.test(r.condition.value),
               );
-              if (bad)
+              if (bad >= 0)
                 out.push({
                   severity: "error",
                   area: "筛选规则",
-                  message: "第 1 条规则的字节值不是合法的十六进制",
+                  location: { section: "filter", field: "value", ruleIndex: bad },
+                  message: `第 ${bad + 1} 条规则的字节值不是合法的十六进制`,
                 });
               const st2 = (c.mutate?.rules ?? []).filter(
                 (r) => r.enabled && !["insert", "replace", "delete"].includes(r.op.kind),
@@ -295,6 +297,7 @@
                 out.push({
                   severity: "warn",
                   area: "修改规则",
+                  location: { section: "mutate", field: null, ruleIndex: c.mutate.rules.indexOf(st2[lastCk]) },
                   message:
                     "校验和后面还有「长度」规则。它会改动已经算过校验的字节，把校验和移到最后才对",
                 });

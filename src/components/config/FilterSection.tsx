@@ -1,3 +1,4 @@
+import { Reasons, useTargetProps } from "./PreflightTarget";
 import type { Condition, TextOp } from "../../api";
 import { useStore } from "../../store";
 import { Hint } from "./Field";
@@ -9,11 +10,15 @@ function RuleCard({ index }: { index: number }) {
   const updateCond = useStore((s) => s.updateFilterCondition);
   const remove = useStore((s) => s.removeFilterRule);
 
+  const id = "pf-filter-" + index;
+  const card = useTargetProps(id);
+  const value = useTargetProps(id + "-value");
+  const mask = useTargetProps(id + "-mask");
   if (!rule) return null;
   const c = rule.condition;
 
   return (
-    <div className="rule" data-off={rule.enabled ? undefined : "true"}>
+    <div className="rule" {...card} role="group" aria-label={`第 ${index + 1} 条筛选规则`} tabIndex={-1} data-off={rule.enabled ? undefined : "true"}>
       <div className="rule-head">
         <label className="rule-toggle" title="停用后这条规则不参与判定">
           <input
@@ -99,6 +104,7 @@ function RuleCard({ index }: { index: number }) {
             className="input"
             value={c.value}
             placeholder="字节 如 01 A5"
+            {...value}
             aria-label="期望字节"
             onChange={(e) =>
               updateCond(index, { value: e.target.value } as Partial<Condition>)
@@ -108,6 +114,7 @@ function RuleCard({ index }: { index: number }) {
             className="input rule-mask"
             value={c.mask ?? ""}
             placeholder="掩码"
+            {...mask}
             aria-label="掩码"
             title="只比较掩码中为 1 的位，长度须与字节值一致"
             onChange={(e) =>
@@ -118,6 +125,9 @@ function RuleCard({ index }: { index: number }) {
           />
         </div>
       )}
+      <Reasons id={id} />
+      <Reasons id={value.id} />
+      <Reasons id={mask.id} />
     </div>
   );
 }

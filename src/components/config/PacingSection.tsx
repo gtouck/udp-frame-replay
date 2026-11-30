@@ -1,3 +1,4 @@
+import { useTargetProps } from "./PreflightTarget";
 import { useState } from "react";
 import { formatCount } from "../../api";
 import { useStore } from "../../store";
@@ -15,14 +16,15 @@ export default function PacingSection() {
   const [unit, setUnit] = useState<Unit>("ms");
   const shown = pacing.intervalUs / SCALE[unit];
 
+  const intervalProps = useTargetProps("pf-pacing-intervalUs");
   const lineCount = file?.lineCount ?? 0;
 
   return (
     <>
-      <Field label="间隔" htmlFor="cfg-interval">
+      <Field label="间隔" htmlFor={intervalProps.id}>
         <div className="input-group">
           <input
-            id="cfg-interval"
+            {...intervalProps}
             className="input"
             type="number"
             min={0}
@@ -49,6 +51,7 @@ export default function PacingSection() {
 
       <FieldPair>
         <NumberField
+          id="pf-pacing-startLine"
           label="起始行"
           value={pacing.startLine}
           min={1}
@@ -57,6 +60,7 @@ export default function PacingSection() {
         />
 
         <NumberField
+          id="pf-pacing-endLine"
           label="结束行"
           value={pacing.endLine}
           min={0}
@@ -76,6 +80,7 @@ export default function PacingSection() {
           onChange={(repeat) => setPacing({ repeat })}
         />
         <NumberField
+          id="pf-pacing-repeatCount"
           label="循环"
           value={pacing.repeatCount}
           min={0}
@@ -88,6 +93,7 @@ export default function PacingSection() {
 
 
       <Segments
+        selectedId="pf-pacing-highPrecision"
         value={pacing.highPrecision ? "high" : "normal"}
         onChange={(v) => setPacing({ highPrecision: v === "high" })}
         options={[

@@ -9,7 +9,7 @@ const LEVEL_TEXT: Record<LogLevel, string> = {
   error: "错误",
 };
 
-export default function LogView() {
+export default function LogView({ expanded, onToggle }: { expanded: boolean; onToggle: () => void }) {
   const logs = useStore((s) => s.logs);
   const groups = useStore((s) => s.errorGroups);
   const filter = useStore((s) => s.logFilter);
@@ -24,7 +24,7 @@ export default function LogView() {
   useEffect(() => {
     const el = bodyRef.current;
     if (el && pinned.current) el.scrollTop = el.scrollHeight;
-  }, [shown.length]);
+  }, [shown.length, expanded]);
 
   const onScroll = () => {
     const el = bodyRef.current;
@@ -38,9 +38,13 @@ export default function LogView() {
   }
 
   return (
-    <section className="screen">
+    <section className="screen workspace-log">
       <header className="screen-head">
-        <span className="screen-name">日志</span>
+        <button className="workspace-log-toggle screen-name" onClick={onToggle}
+          aria-controls="workspace-log-body" aria-expanded={expanded}
+          aria-label={expanded ? "折叠日志" : "展开日志"}>
+          <span aria-hidden="true">{expanded ? "▾" : "▸"}</span> 日志
+        </button>
 
         <div className="segments segments-inline">
           {(["all", "info", "warn", "error"] as const).map((f) => (
@@ -61,41 +65,43 @@ export default function LogView() {
         </button>
       </header>
 
-      <OverlayScrollArea
-        className="screen-body"
-        ref={bodyRef}
-        onScroll={onScroll}
-      >
-        {/* 解析错误按类型聚合。坏文件会有几百万条同类错误，逐条列出会把界面拖死。 */}
-        {groups.length > 0 && (
-          <div className="errgroups">
-            {groups.map((g) => (
-              <div className="errgroup" key={g.kind}>
-                <span className="errgroup-count">{formatCount(g.count)}</span>
-                <span className="errgroup-msg">{g.message}</span>
-                <span className="errgroup-lines">
-                  行 {g.sampleLines.slice(0, 8).join("、")}
-                  {g.count > g.sampleLines.length ? " …" : ""}
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
+      <div id="workspace-log-body" hidden={!expanded}>
+        <OverlayScrollArea
+          className="screen-body"
+          ref={bodyRef}
+          onScroll={onScroll}
+        >
+          {/* 解析错误按类型聚合。坏文件会有几百万条同类错误，逐条列出会把界面拖死。 */}
+          {groups.length > 0 && (
+            <div className="errgroups">
+              {groups.map((g) => (
+                <div className="errgroup" key={g.kind}>
+                  <span className="errgroup-count">{formatCount(g.count)}</span>
+                  <span className="errgroup-msg">{g.message}</span>
+                  <span className="errgroup-lines">
+                    行 {g.sampleLines.slice(0, 8).join("、")}
+                    {g.count > g.sampleLines.length ? " …" : ""}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
 
-        {shown.length === 0 && groups.length === 0 ? (
-          <div className="screen-empty">暂无日志</div>
-        ) : (
-          <div className="loglines">
-            {shown.map((l) => (
-              <div className="logline" data-level={l.level} key={l.seq}>
-                <span className="log-time">{formatClock(l.at)}</span>
-                <span className="log-level">{LEVEL_TEXT[l.level]}</span>
-                <span className="log-text">{l.text}</span>
-              </div>
-            ))}
-          </div>
-        )}
-      </OverlayScrollArea>
+          {shown.length === 0 && groups.length === 0 ? (
+            <div className="screen-empty">暂无日志</div>
+          ) : (
+            <div className="loglines">
+              {shown.map((l) => (
+                <div className="logline" data-level={l.level} key={l.seq}>
+                  <span className="log-time">{formatClock(l.at)}</span>
+                  <span className="log-level">{LEVEL_TEXT[l.level]}</span>
+                  <span className="log-text">{l.text}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </OverlayScrollArea>
+      </div>
     </section>
   );
 }
