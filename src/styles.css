@@ -178,7 +178,95 @@ body {
 }
 
 /* 主题切换与帮助属于窗口级操作，固定在业务按钮与窗口控制之间。 */
-.theme-toggle,
+.bar .theme-picker {
+  order: 1;
+  flex: none;
+  position: relative;
+}
+
+.theme-trigger.btn {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 25px;
+  padding: 0 8px;
+}
+.theme-chevron {
+  width: 5px;
+  height: 5px;
+  border: solid currentColor;
+  border-width: 0 1px 1px 0;
+  transform: translateY(-1px) rotate(45deg);
+}
+.theme-trigger[aria-expanded="true"] .theme-chevron {
+  transform: translateY(2px) rotate(225deg);
+}
+.theme-chip {
+  display: inline-block;
+  width: 19px;
+  height: 14px;
+  box-sizing: border-box;
+  background: var(--sample-page);
+  border: 1px solid var(--sample-edge);
+  border-top: 4px solid var(--sample-bar);
+  box-shadow: inset 4px 0 var(--sample-edge);
+}
+[data-sample="light"] { --sample-page: #fafcfd; --sample-edge: #bac8d3; --sample-bar: #899baa; }
+[data-sample="dark"] { --sample-page: #10151b; --sample-edge: #495564; --sample-bar: #636f80; }
+[data-sample="win98"] { --sample-page: #fff; --sample-edge: #aaa; --sample-bar: #000080; }
+[data-sample="scope"] { --sample-page: #091511; --sample-edge: #53665b; --sample-bar: #69c6a4; }
+[data-sample="ledger"] { --sample-page: #f6f3e9; --sample-edge: #b1c4cb; --sample-bar: #516b7a; }
+.theme-menu {
+  position: absolute;
+  top: calc(100% + 5px);
+  right: 0;
+  width: 166px;
+  padding: 4px;
+  background: var(--chrome);
+  color: var(--ink);
+  border: 1px solid var(--seam-lit);
+  border-radius: var(--r);
+  box-shadow: 0 3px 10px var(--screen-inset);
+}
+.theme-menu button {
+  display: grid;
+  grid-template-columns: 19px 1fr 14px;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 7px 8px;
+  text-align: left;
+  font: 500 12px/1.3 var(--font-label);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.theme-menu button[aria-checked="true"] { background: var(--chrome-hi); }
+.theme-menu button:is(:hover, :focus-visible) { background: var(--button-hover); outline-offset: -2px; }
+.theme-check { color: var(--sig-compute); }
+:root[data-theme="win98"] .theme-menu {
+  border: 0;
+  box-shadow: var(--w98-raised), 2px 2px #4448;
+}
+:root[data-theme="win98"] .theme-menu button:is(:hover, :focus-visible) {
+  color: white;
+  background: #000080;
+}
+:root[data-theme="win98"] .theme-check { color: inherit; }
+:root[data-theme="scope"] .theme-menu {
+  background: var(--screen);
+  box-shadow: inset 0 1px var(--seam-lit), 0 3px 9px var(--screen-inset);
+}
+:root[data-theme="scope"] .theme-check { color: var(--sig-live); }
+:root[data-theme="ledger"] .theme-menu {
+  background: var(--screen);
+  border-top: 2px solid var(--ink);
+}
+:root[data-theme="ledger"] .theme-menu button + button {
+  border-top: 1px solid var(--row-divider);
+}
+
 .help-btn {
   order: 1;
   display: grid;
@@ -194,14 +282,12 @@ body {
   cursor: pointer;
 }
 
-.theme-toggle:hover,
 .help-btn:hover {
   color: var(--ink-bright);
   background: var(--chrome-hi);
   border-color: var(--seam);
 }
 
-.theme-toggle svg,
 .help-btn svg {
   width: 16px;
   height: 16px;

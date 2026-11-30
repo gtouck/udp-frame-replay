@@ -1,0 +1,187 @@
+/* 边沿用内阴影绘制，保留面板分隔器、滚动区和虚拟行的原始尺寸。 */
+html:root[data-theme="win98"] {
+  color-scheme: light;
+  --chrome: #c0c0c0;
+  --chrome-hi: #dfdfdf;
+  --screen: #fff;
+  --seam: #808080;
+  --seam-lit: #404040;
+  --ink: #141414;
+  --ink-bright: #000;
+  --ink-dim: #373737;
+  --ink-prefix: #59616a;
+  --ink-faint: #666;
+  --sig-insert: #006039;
+  --sig-replace: #804600;
+  --sig-compute: #003999;
+  --sig-error: #960e0e;
+  --sig-live: #006838;
+  --bar-top: #000080;
+  --button-hover: #cdcdcd;
+  --danger-border: #845858;
+  --insert-border: #63836a;
+  --compute-border: #607ba3;
+  --warn-border: #998259;
+  --row-hover: #edf1f6;
+  --row-divider: #c5c5c5;
+  --error-bg: #ffebea;
+  --error-bg-faint: #f4e6e1;
+  --warn-bg: #fff3cc;
+  --current-bg: #dae5f6;
+  --screen-inset: #808080;
+  --scroll-thumb: #c0c0c0;
+  --scroll-thumb-hover: #d4d4d4;
+  --r: 0px;
+  --font-ui: Tahoma, "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+  --font-label: var(--font-ui);
+  --font-data: Consolas, "Cascadia Mono", "Microsoft YaHei UI", monospace;
+  --w98-title: linear-gradient(90deg, #000080, #15539e 56%, #96c6ec);
+  --w98-raised: inset 1px 1px #fff, inset -1px -1px #242424,
+    inset 2px 2px #dfdfdf, inset -2px -2px #808080;
+  --w98-sunken: inset 1px 1px #808080, inset -1px -1px #fff,
+    inset 2px 2px #373737, inset -2px -2px #dfdfdf;
+  --w98-etched: inset 1px 1px #808080, inset -1px -1px #fff;
+}
+
+html[data-theme="win98"] {
+  & .bar, & .help-head, & .status-panel > h2:first-child {
+    background: var(--w98-title);
+    color: white;
+    border-bottom-color: #404040;
+    box-shadow: inset 0 1px #bdbddd;
+  }
+
+  & :is(.bar-title, .bar-version, .bar-path, .bar-dir, .bar-file, .help-title) {
+    color: white;
+    letter-spacing: 0;
+  }
+
+  & :is(.bar-title, .help-title) { font-weight: 700; }
+  & .bar-sep { background: #45638a; box-shadow: 1px 0 #bfd6ea; }
+
+  & :is(.btn, .help-btn, .segment, .rule-negate, .rule-remove, .dump-expand,
+        .workspace-config-toggle, .workspace-log-toggle, .status button),
+  & .window-controls[data-platform="desktop"] .window-control {
+    background: var(--chrome);
+    color: var(--ink);
+    border-color: transparent;
+    border-radius: 0;
+    box-shadow: var(--w98-raised);
+  }
+
+  & .window-controls[data-platform="desktop"] {
+    align-self: center;
+    gap: 2px;
+    margin-right: 0;
+  }
+  & .window-controls[data-platform="desktop"] .window-control {
+    width: 25px;
+    height: 24px;
+  }
+  & .window-controls[data-platform="desktop"] .window-control[data-action]:hover,
+  & :is(.btn, .help-btn, .segment, .rule-negate):hover:not(:disabled) {
+    color: #000;
+    border-color: transparent;
+    background: var(--button-hover);
+  }
+  & .btn[data-primary="true"]:not(:disabled) {
+    background: var(--chrome);
+    color: #000;
+    border-color: #161616;
+    font-weight: 700;
+  }
+  & .btn[data-danger="true"]:not(:disabled) { color: var(--sig-error); }
+  & :is(.btn, .segment, .help-btn, .window-control, .workspace-config-toggle,
+        .workspace-log-toggle, .rule-remove, .rule-negate, .dump-expand,
+        .status button):active:not(:disabled),
+  & :is(.segment, .rule-negate)[aria-pressed="true"],
+  & .recent-btn[aria-expanded="true"]:not(:disabled),
+  & .status button:has(+ :popover-open) {
+    color: #000;
+    background: #d5d5d5;
+    box-shadow: var(--w98-sunken);
+  }
+  & .segments { border-color: transparent; }
+  & .segment { border-color: transparent; }
+  & .group {
+    border-color: transparent;
+    box-shadow: var(--w98-etched);
+  }
+  & :is(.group-head, .screen-name) {
+    color: #151515;
+    letter-spacing: 0;
+    font-weight: 700;
+  }
+  & :is(.input, .select) {
+    background: var(--screen);
+    border-color: transparent;
+    box-shadow: var(--w98-sunken);
+  }
+  & :is(.input, .select):disabled { background: #ddd; }
+  & :is(.input, .select, .btn, .segment):disabled {
+    color: #696969;
+    text-shadow: 1px 1px white;
+  }
+  & .check input, & .rule-toggle input { accent-color: #000080; }
+  & .rule { background: var(--chrome); box-shadow: inset 1px 1px white; }
+  & :is(.screen-head, .frame-columns) {
+    background: var(--chrome);
+    box-shadow: inset 0 1px white;
+  }
+  & :is(.screen-body, .frame-body) {
+    background: white;
+    outline: 1px solid var(--seam);
+    outline-offset: -1px;
+    box-shadow: var(--w98-sunken);
+  }
+  & :is(.row-no, .dump-line) {
+    background: #ededed;
+    box-shadow: inset -1px 0 white;
+  }
+  & :is(.seg-prefix, .dump-ascii) { opacity: 1; }
+  & :is(.row, .dump-row)[data-selected="true"] { outline: 1px dotted #000080; outline-offset: -1px; }
+  & .dump-hex [data-mark] { font-weight: 700; }
+  & .workspace-divider::after { background: #808080; box-shadow: 0 1px white; }
+  & .workspace-divider[aria-orientation="vertical"]::after { box-shadow: 1px 0 white; }
+  & .workspace-divider:is(:hover, :focus-visible)::after { background: #000080; }
+  & .overlay-scroll-thumb { border-radius: 0; box-shadow: var(--w98-raised); }
+  & .logline[data-level="warn"] { background: var(--warn-bg); }
+  & .logline[data-level="error"] { background: var(--error-bg); }
+  & .log-level { font-weight: 700; }
+  & .status {
+    border-top-color: white;
+    gap: 5px;
+    padding-inline: 3px;
+  }
+  & .status-secondary { gap: 5px; }
+  & :is(.status-target, .lamp, .readout) {
+    padding: 2px 5px;
+    box-shadow: var(--w98-etched);
+  }
+  & .lamp-dot { border-radius: 0; }
+  & .lamp[data-state="running"] .lamp-dot { box-shadow: none; }
+  & .status button[data-alert="true"] { color: var(--sig-error); }
+  & :is(.status-panel, .frame-dialog, .help-card, .row-menu, .recent-menu) {
+    border: 1px solid var(--chrome);
+    background: var(--chrome);
+    border-radius: 0;
+    box-shadow: var(--w98-raised), 2px 2px #4448;
+  }
+  & .status-panel { padding: 3px; }
+  & .status-panel > h2:first-child .panel-state {
+    background: #000080;
+    color: white;
+    padding-inline: 4px;
+  }
+  & .status-metrics { background: white; box-shadow: var(--w98-sunken); }
+  & .status-metrics > div { border-color: #ccc; }
+  & :is(.recent-item, .row-menu button):is(:hover, :focus-visible) {
+    color: white;
+    background: #000080;
+  }
+  & .recent-item:hover .recent-dir { color: white; }
+  & :focus-visible, & [id^="pf-"]:focus-visible, & .workspace-divider:focus-visible {
+    outline: 1px dotted #000;
+    outline-offset: -3px;
+  }
+}

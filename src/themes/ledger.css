@@ -1,0 +1,240 @@
+/* 工程记录纸。沿用组件的行高、列宽与命中区域。 */
+html:root[data-theme="ledger"] {
+  color-scheme: light;
+  --chrome: #f0eee3;
+  --chrome-hi: #fcfaf1;
+  --screen: #f6f3e9;
+  --seam: #bacbd0;
+  --seam-lit: #849faa;
+  --ink: #243e50;
+  --ink-bright: #142f42;
+  --ink-dim: #475f6a;
+  --ink-prefix: #596d74;
+  --ink-faint: #687678;
+  --sig-insert: #25644f;
+  --sig-replace: #865611;
+  --sig-compute: #295e90;
+  --sig-error: #a43827;
+  --sig-live: #215e52;
+  --bar-top: #f6f3e9;
+  --button-hover: #dae5e5;
+  --danger-border: #bb8173;
+  --insert-border: #91b4a4;
+  --compute-border: #94aec4;
+  --warn-border: #c9ac7b;
+  --row-hover: #e8ede7;
+  --row-divider: #d3ddda;
+  --error-bg: #f4e4d9;
+  --error-bg-faint: #f5eae1;
+  --warn-bg: #f3ead7;
+  --current-bg: #dee8e5;
+  --screen-inset: transparent;
+  --scroll-thumb: #859ba1;
+  --scroll-thumb-hover: #536f7b;
+  --font-ui: "IBM Plex Sans", "Microsoft YaHei UI", sans-serif;
+  --font-label: "Songti SC", SimSun, "Noto Serif CJK SC", Georgia, serif;
+  --font-data: "IBM Plex Mono", Consolas, "Microsoft YaHei UI", monospace;
+  --r: 0px;
+  --ledger-heading: #e3e9e3;
+}
+
+html[data-theme="ledger"] {
+  & .bar {
+    background: var(--bar-top);
+    border-bottom-color: var(--ink);
+    box-shadow: inset 0 -2px var(--seam);
+  }
+
+  & .bar-title {
+    color: var(--ink-bright);
+    font-size: 16px;
+    font-weight: 700;
+  }
+
+  & .window-controls[data-platform="desktop"] .window-control {
+    box-shadow: inset 1px 0 var(--seam);
+  }
+
+  & .window-controls[data-platform="desktop"] .window-control:hover,
+  & .group-head[aria-expanded]:hover,
+  & .workspace-config-toggle:hover,
+  & .workspace-log-toggle:hover {
+    background: var(--button-hover);
+  }
+
+  & .window-controls[data-platform="desktop"] .window-control[data-action="close"]:hover {
+    background: var(--sig-error);
+    color: var(--screen);
+  }
+
+  & .btn,
+  & .segments {
+    border-color: var(--seam-lit);
+  }
+
+  & .btn[data-primary="true"]:enabled,
+  & .segment[aria-pressed="true"] {
+    background: var(--ink);
+    color: var(--screen);
+    border-color: var(--ink);
+  }
+
+  & .btn[data-primary="true"]:enabled:hover {
+    background: var(--sig-compute);
+  }
+
+  & .btn:disabled,
+  & .input:disabled,
+  & .select:disabled {
+    color: var(--ink-faint);
+    background: #eae9df;
+    border-color: #ccd2cc;
+  }
+
+  & .field:has(.input:disabled) .field-label,
+  & .input:disabled + .input-suffix,
+  & .seg-prefix,
+  & .dump-ascii {
+    opacity: 1;
+  }
+
+  & .group-head,
+  & .screen-head,
+  & .frame-columns {
+    background: var(--ledger-heading);
+    box-shadow: inset 0 -1px var(--seam);
+  }
+
+  & .group-head,
+  & .screen-name,
+  & .status-panel h2 {
+    color: var(--ink-bright);
+    font-weight: 700;
+  }
+
+  & .workspace-config-toggle,
+  & .workspace-log-toggle {
+    background: var(--ledger-heading);
+  }
+
+  & .group-body {
+    background: var(--screen);
+  }
+
+  & .field-label,
+  & .log-level {
+    font-family: var(--font-ui);
+  }
+
+  & .input:enabled,
+  & .select:enabled {
+    border-bottom-color: var(--seam-lit);
+    background: var(--chrome-hi);
+  }
+
+  & .workspace-divider {
+    background: #e1e5dc;
+  }
+
+  & .workspace-divider::before {
+    content: "";
+    position: absolute;
+    inset: 0 calc(50% - 14px);
+    border-block: 1px solid var(--seam-lit);
+    pointer-events: none;
+  }
+
+  & .workspace-divider[aria-orientation="vertical"]::before {
+    inset: calc(50% - 14px) 0;
+    border-block: 0;
+    border-inline: 1px solid var(--seam-lit);
+  }
+
+  & .screen-empty {
+    font-family: var(--font-label);
+    letter-spacing: 0.07em;
+    background-image: linear-gradient(to right, transparent 77px, var(--row-divider) 77px 78px, transparent 78px);
+  }
+
+  & .row,
+  & .dump-row,
+  & .frame-row,
+  & .logline {
+    box-shadow: inset 0 -1px var(--row-divider);
+  }
+
+  & .row-no,
+  & .dump-line {
+    background: #e9ede5;
+    border-color: var(--seam);
+  }
+
+  & .row[data-current="true"] .row-no,
+  & :is(.row, .dump-row)[data-selected="true"] :is(.row-no, .dump-line) {
+    background: var(--ink);
+    color: var(--screen);
+  }
+
+  & .row[data-error="true"] .row-no,
+  & .row-err,
+  & .logline[data-level="error"] .log-text {
+    color: var(--sig-error);
+  }
+
+  & .row[data-error="true"] .row-no {
+    background: var(--error-bg);
+    box-shadow: inset 3px 0 var(--sig-error);
+  }
+
+  & .row-err,
+  & .dump-hex [data-mark] {
+    font-weight: 500;
+  }
+
+  & .logline[data-level="error"] {
+    background: var(--error-bg-faint);
+  }
+
+  & .status {
+    border-top-color: var(--ink);
+    background: var(--ledger-heading);
+  }
+
+  & .status .readout {
+    outline: 1px solid var(--seam);
+    outline-offset: 2px;
+  }
+
+  & .lamp-dot {
+    box-shadow: none;
+    border-radius: 0;
+  }
+
+  & .status-panel {
+    border-color: var(--ink);
+    box-shadow: 3px 3px var(--seam);
+  }
+
+  & .status-panel h2 {
+    background: var(--ledger-heading);
+    border-bottom: 3px double var(--seam-lit);
+  }
+
+  & .status-metrics > div:nth-child(even) {
+    background: #eef0e7;
+  }
+
+  & .status-metrics > div {
+    grid-template-columns: 8em minmax(0, 1fr);
+  }
+
+  & .status-metrics dd:not(.metric-description) {
+    border-left: 1px solid var(--seam);
+    font-variant-numeric: tabular-nums;
+  }
+
+  & :focus-visible {
+    outline: 2px solid var(--sig-compute);
+    outline-offset: -2px;
+  }
+}

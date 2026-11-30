@@ -1,37 +1,76 @@
-import { useState } from "react";
-import { applyTheme, persistTheme, readTheme, type Theme } from "../theme";
-
-const nextTheme = (theme: Theme): Theme => (theme === "dark" ? "light" : "dark");
+import { useEffect, useId, useRef, useState } from "react";
+import { applyTheme, persistTheme, readTheme, THEMES, type Theme } from "../theme";
 
 export default function ThemeToggle() {
   const [theme, setTheme] = useState(readTheme);
-  const next = nextTheme(theme);
-  const label = next === "light" ? "切换到亮色主题" : "切换到深色主题";
+  const [open, setOpen] = useState(false);
+  const wrapper = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const menuId = useId();
+  const current = THEMES.find(({ id }) => id === theme)!;
 
-  function toggle() {
-    applyTheme(next);
-    persistTheme(next);
-    setTheme(next);
+  useEffect(() => {
+    if (!open) return;
+    wrapper.current?.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus();
+    function dismiss(event: PointerEvent) {
+      if (!wrapper.current?.contains(event.target as Node)) setOpen(false);
+    }
+    document.addEventListener("pointerdown", dismiss);
+    return () => document.removeEventListener("pointerdown", dismiss);
+  }, [open]);
+
+  function close() {
+    setOpen(false);
+    trigger.current?.focus();
+  }
+
+  function choose(id: Theme) {
+    applyTheme(id);
+    persistTheme(id);
+    setTheme(id);
+    close();
   }
 
   return (
-    <button
-      className="theme-toggle"
-      type="button"
-      aria-label={label}
-      title={label}
-      onClick={toggle}
-    >
-      {next === "light" ? (
-        <svg viewBox="0 0 20 20" aria-hidden>
-          <circle cx="10" cy="10" r="3.25" />
-          <path d="M10 1.5v2M10 16.5v2M1.5 10h2M16.5 10h2M4 4l1.4 1.4M14.6 14.6 16 16M16 4l-1.4 1.4M5.4 14.6 4 16" />
-        </svg>
-      ) : (
-        <svg viewBox="0 0 20 20" aria-hidden>
-          <path d="M16.8 12.6A7.2 7.2 0 0 1 7.4 3.2a7.2 7.2 0 1 0 9.4 9.4Z" />
-        </svg>
-      )}
-    </button>
+    <div className="theme-picker" ref={wrapper} onBlur={(event) => {
+      if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+    }}>
+      <button className="btn theme-trigger" type="button" ref={trigger}
+        aria-label={`界面主题，当前为${current.label}`} title="切换界面主题"
+        aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined}
+        onClick={() => setOpen(!open)} onKeyDown={(event) => {
+          if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+            event.preventDefault();
+            setOpen(true);
+          }
+        }}>
+        <span className="theme-chip" data-sample={theme} aria-hidden="true" />
+        主题<span className="theme-chevron" aria-hidden="true" />
+      </button>
+      {open && <div className="theme-menu" role="menu" aria-label="界面主题" id={menuId}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") {
+            event.preventDefault();
+            close();
+            return;
+          }
+          const items = [...event.currentTarget.querySelectorAll<HTMLButtonElement>("button")];
+          const index = items.indexOf(document.activeElement as HTMLButtonElement);
+          const next = { ArrowDown: (index + 1) % items.length, ArrowUp: (index + items.length - 1) % items.length,
+            Home: 0, End: items.length - 1 }[event.key];
+          if (next !== undefined) {
+            event.preventDefault();
+            items[next].focus();
+          }
+        }}>
+        {THEMES.map(({ id, label }) => (
+          <button key={id} type="button" role="menuitemradio" aria-checked={id === theme}
+            tabIndex={-1} onClick={() => choose(id)}>
+            <span className="theme-chip" data-sample={id} aria-hidden="true" />
+            {label}<span className="theme-check" aria-hidden="true">{id === theme && "✓"}</span>
+          </button>
+        ))}
+      </div>}
+    </div>
   );
 }
