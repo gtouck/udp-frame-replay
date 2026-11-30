@@ -1,0 +1,129 @@
+[data-sample="glass"] {
+  --sample-page: linear-gradient(145deg, #bfddea, #47708d 40%, #464172 75%);
+  --sample-edge: #7297a9;
+  --sample-bar: #c5eff6;
+}
+
+:root[data-theme="glass"] {
+  color-scheme: dark;
+  --chrome: #1e3146;
+  --chrome-hi: #30455e;
+  --screen: #152538;
+  --seam: #40566a;
+  --seam-lit: #698293;
+  --ink: #dfebf5;
+  --ink-bright: #f5f9ff;
+  --ink-dim: #bacbdc;
+  --ink-prefix: #9eafc4;
+  --ink-faint: #8c9eb3;
+  --sig-insert: #91e5c7;
+  --sig-replace: #ffd290;
+  --sig-compute: #b8c9ff;
+  --sig-error: #ffacaa;
+  --sig-live: #86deef;
+  --bar-top: #324b63;
+  --button-hover: #435771;
+  --danger-border: #926374;
+  --insert-border: #578678;
+  --compute-border: #7283ac;
+  --warn-border: #94805e;
+  --row-hover: #23394f;
+  --row-divider: #26394c;
+  --error-bg: #473143;
+  --error-bg-faint: #362c3d;
+  --warn-bg: #403b36;
+  --current-bg: #2d425f;
+  --screen-inset: #08132255;
+  --scroll-thumb: #627991;
+  --scroll-thumb-hover: #91aac0;
+  --r: 7px;
+  --glass-rim: inset 0 1px 0 #e6fbff6b, inset 1px 0 0 #b9edfa25,
+    inset 0 -1px 1px #a5a7ff38;
+  --glass-film: linear-gradient(135deg, #ebfbff24, #d0e4ff08 38%, #c1aaff18);
+
+  /* 弧面亮边落在机身上。拖动分隔线时，底色会随面板露出。 */
+  & .app {
+    background:
+      radial-gradient(ellipse at 9% 48%, #204857 0%, #264958 21%, #65919d 22%, #355c72 23%, transparent 38%),
+      radial-gradient(ellipse at 96% 0%, #565580 0%, #3e4467 36%, transparent 64%),
+      #1d354b;
+  }
+  & :is(.config, .screens, .workspace-divider) { background: transparent; }
+  & .workspace-config {
+    background: linear-gradient(155deg, #1e334b75, #132b3a69 58%, #1c263dc4);
+    box-shadow: var(--glass-rim);
+  }
+  & :is(.bar, .status, .screen-head, .group-head, .help-head) {
+    background: var(--glass-film), #213249b8;
+    box-shadow: var(--glass-rim);
+  }
+  & .bar { border-bottom-color: #a1c1d15c; }
+  & .screen {
+    background: transparent;
+    border-radius: 10px;
+    box-shadow: var(--glass-rim);
+  }
+  & .screen-head { border-radius: 10px 10px 0 0; }
+  & .screen-body {
+    background: var(--screen);
+    border-radius: 0 0 9px 9px;
+  }
+  & :is(.btn, .status-summary, .workspace-config-toggle, .workspace-log-toggle) {
+    border-radius: 12px;
+    background: var(--glass-film), #293e53;
+    box-shadow: var(--glass-rim);
+  }
+  & .btn[data-primary="true"]:enabled, & .segment[aria-pressed="true"] {
+    background: linear-gradient(155deg, #c7f2f6, #9bcde6 63%, #bdc7ef);
+    color: #15283d;
+    border-color: #bddfeb;
+  }
+  & .btn:enabled:active {
+    box-shadow: inset 0 2px 4px #15294066;
+  }
+  & :is(.input, .select) {
+    background-color: #16293a;
+    box-shadow: inset 0 1px 3px #091d3180;
+  }
+  & :is(.theme-menu, .status-panel, .recent-menu, .row-menu, .help-card, .frame-dialog) {
+    background: var(--glass-film), #203348;
+    border-color: #9eb4c7;
+    border-radius: 11px;
+    box-shadow: var(--glass-rim), 0 8px 24px #08142764;
+  }
+  & .theme-menu button { border-radius: 7px; }
+  & .theme-menu button[aria-checked="true"] {
+    color: #ecfaff;
+    background: linear-gradient(100deg, #366075, #454d70);
+    box-shadow: var(--glass-rim);
+  }
+  & .theme-check { color: var(--sig-live); }
+  & .status-panel h2 { background: var(--glass-film); }
+}
+
+/* 由 Windows 合成桌面背景。浏览器预览继续使用上面的应用内底色。 */
+@media not (prefers-reduced-transparency: reduce) {
+  :root[data-theme="glass"][data-backdrop="acrylic"] {
+    color-scheme: only light;
+    background: transparent;
+    & body {
+      color-scheme: dark;
+      background: transparent;
+    }
+    & .app {
+      background: linear-gradient(120deg, #162d4347, #14263859 60%, #2927414d);
+    }
+    & .workspace-config { background: #162b405c; }
+    & .screen-body { background: #102032a6; }
+  }
+}
+
+/* 浮层单独模糊其下的应用内容。 */
+@supports (backdrop-filter: blur(12px)) {
+  @media not (prefers-reduced-transparency: reduce) {
+    :root[data-theme="glass"] :is(.theme-menu, .status-panel, .recent-menu, .row-menu, .help-card, .frame-dialog) {
+      background: var(--glass-film), #192e45cb;
+      backdrop-filter: blur(14px) saturate(120%);
+    }
+  }
+}

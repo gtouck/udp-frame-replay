@@ -9,7 +9,7 @@ try {
   await page.goto(preview);
   const picker = page.getByRole("button", { name: /^界面主题/ });
   const menu = page.getByRole("menu", { name: "界面主题" });
-  const labels = { light: "亮色", dark: "暗色", scope: "台式示波器", win98: "Windows 98", ledger: "工程记录纸" };
+  const labels = { light: "亮色", dark: "暗色", scope: "台式示波器", win98: "Windows 98", ledger: "工程记录纸", proof: "套色校样", glass: "液态玻璃" };
   const panelColors = new Set();
   async function selectTheme(id) {
     await picker.click();
@@ -19,11 +19,11 @@ try {
   }
   await picker.focus();
   await page.keyboard.press("ArrowDown");
-  assert.equal(await menu.getByRole("menuitemradio").count(), 5);
+  assert.equal(await menu.getByRole("menuitemradio").count(), Object.keys(labels).length);
   assert.equal(await page.locator(":focus").textContent(), "亮色✓");
   await page.keyboard.press("End");
   await page.keyboard.press("Enter");
-  assert.equal(await picker.getAttribute("aria-label"), "界面主题，当前为工程记录纸");
+  assert.equal(await picker.getAttribute("aria-label"), "界面主题，当前为液态玻璃");
   await picker.click();
   await page.keyboard.press("Escape");
   assert.ok(await picker.evaluate((el) => el === document.activeElement));
@@ -34,7 +34,7 @@ try {
   await page.getByRole("button", { name: "开始发送", exact: true }).click();
   await page.getByRole("button", { name: "暂停", exact: true }).click();
   const colors = new Set();
-  for (const id of ["light", "dark", "scope", "win98", "ledger"]) {
+  for (const id of Object.keys(labels)) {
     await selectTheme(id);
     await page.getByRole("button", { name: "继续", exact: true }).waitFor();
     assert.equal(await page.locator("html").getAttribute("data-theme"), id);
@@ -43,9 +43,9 @@ try {
     const box = await controls.boundingBox();
     assert.ok(box.x >= 0 && box.x + box.width <= 1000);
   }
-  assert.equal(colors.size, 5);
-  assert.equal(panelColors.size, 5);
-  for (const id of ["ledger", "dark", "win98", "scope", "light"]) {
+  assert.equal(colors.size, Object.keys(labels).length);
+  assert.equal(panelColors.size, Object.keys(labels).length);
+  for (const id of Object.keys(labels).reverse()) {
     await selectTheme(id);
     await page.reload();
     assert.equal(await picker.getAttribute("aria-label"), "界面主题，当前为" + labels[id]);
@@ -55,7 +55,7 @@ try {
   assert.equal(await picker.getAttribute("aria-label"), "界面主题，当前为Windows 98");
   await page.goto(preview);
   assert.equal(await picker.getAttribute("aria-label"), "界面主题，当前为亮色");
-  console.log("通过：五种主题切换、布局、暂停状态保留、刷新恢复及旧预览链接。");
+  console.log("通过：主题切换、布局、暂停状态保留、刷新恢复及旧预览链接。");
 } finally {
   await browser.close();
 }

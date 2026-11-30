@@ -1,0 +1,109 @@
+/* 同一张校样台上的原稿与输出。发送区和完整帧详情共享反白读数。 */
+[data-sample="proof"] {
+  --sample-page: linear-gradient(to bottom, #f5f2e9 50%, #202328 50%);
+  --sample-edge: #bdb8ac;
+  --sample-bar: #315bcb;
+}
+
+:root[data-theme="proof"] {
+  color-scheme: light;
+  --chrome: #d7d3c8;
+  --chrome-hi: #eeeae0;
+  --screen: #f5f2e9;
+  --ink: #32312f;
+  --ink-bright: #191b21;
+  --ink-dim: #55544f;
+  --ink-faint: #696962;
+  --ink-prefix: #64635e;
+  --seam: #bab6aa;
+  --seam-lit: #89877f;
+  --bar-top: #e5e4df;
+  --button-hover: #e7e4dc;
+  --row-hover: #ebe9e1;
+  --row-divider: #dfdbd0;
+  --sig-compute: #315bcb;
+  --sig-insert: #306955;
+  --sig-replace: #895822;
+  --sig-error: #a43024;
+  --sig-live: #275ba5;
+  --danger-border: #bb8275;
+  --insert-border: #869f8e;
+  --compute-border: #98a9ce;
+  --warn-border: #b6a07b;
+  --warn-bg: #f0e3c9;
+  --error-bg: #f4d9cf;
+  --error-bg-faint: #f4e7dd;
+  --current-bg: #e0e6f4;
+  --screen-inset: #35312426;
+  --scroll-thumb: #817e73;
+  --scroll-thumb-hover: #57574f;
+  --r: 2px;
+
+  & .bar {
+    background: linear-gradient(#efeee9, #d1d1ca);
+    box-shadow: inset 0 1px white, inset 0 -1px #afafa6;
+  }
+  & .btn:enabled {
+    box-shadow: inset 0 1px #fff8;
+  }
+  & .btn:active:enabled,
+  & .theme-trigger[aria-expanded="true"] {
+    box-shadow: inset 0 1px 2px #302e2940;
+  }
+  & .btn[data-primary="true"]:enabled {
+    background: var(--sig-compute);
+    color: white;
+  }
+  & .theme-menu button[aria-checked="true"] {
+    box-shadow: inset 3px 0 var(--sig-compute);
+  }
+  & .screen-name, & .group-head {
+    font-weight: 600;
+    letter-spacing: .06em;
+  }
+  & .row[data-current="true"] .row-no {
+    box-shadow: inset 3px 0 var(--sig-compute);
+    color: var(--sig-compute);
+  }
+  & :is(#workspace-send, .frame-dialog) {
+    color-scheme: dark;
+    --chrome: #2d3036;
+    --chrome-hi: #373a42;
+    --screen: #202328;
+    --ink: #dddcd6;
+    --ink-bright: #f4f1e8;
+    --ink-dim: #b0b2bc;
+    --ink-faint: #92959d;
+    --seam: #42454b;
+    --seam-lit: #656972;
+    --row-divider: #373a40;
+    --button-hover: #434855;
+    --row-hover: #2c3038;
+    --current-bg: #303c53;
+    --sig-insert: #a3dbbd;
+    --sig-replace: #f2ce91;
+    --sig-compute: #a1bdff;
+    --scroll-thumb: #676c76;
+    --scroll-thumb-hover: #9199aa;
+    color: var(--ink);
+  }
+  & .dump-hex [data-mark="insert"] {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  & .dump-hex [data-mark="replace"] {
+    background: var(--sig-replace);
+    color: #392a13;
+  }
+  & .dump-hex [data-mark="computed"] {
+    box-shadow: inset 0 0 0 1px var(--sig-compute);
+  }
+  & .legend-item[data-mark="replace"]::before {
+    height: 7px;
+  }
+  & .legend-item[data-mark="computed"]::before {
+    height: 7px;
+    background: transparent;
+    box-shadow: inset 0 0 0 1px currentColor;
+  }
+}

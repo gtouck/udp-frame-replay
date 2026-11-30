@@ -4,6 +4,8 @@ export const THEMES = [
   { id: "win98", label: "Windows 98" },
   { id: "scope", label: "台式示波器" },
   { id: "ledger", label: "工程记录纸" },
+  { id: "proof", label: "套色校样" },
+  { id: "glass", label: "液态玻璃" },
 ] as const;
 
 export type Theme = (typeof THEMES)[number]["id"];

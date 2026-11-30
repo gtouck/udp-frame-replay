@@ -31,6 +31,18 @@ pub fn run() {
                 .expect("tauri.conf.json 里缺少窗口配置");
 
             let mut builder = tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?;
+            #[cfg(windows)]
+            {
+                use tauri::window::{Color, Effect, EffectsBuilder};
+                // WebView2 和外层 HWND 都要透明，桌面合成器才能采样窗口背后的内容。
+                builder = builder
+                    .transparent(true)
+                    .effects(EffectsBuilder::new()
+                        .effect(Effect::Acrylic)
+                        .color(Color(21, 37, 56, 56))
+                        .build())
+                    .initialization_script("window.__DESKTOP_ACRYLIC__ = true;");
+            }
             if let Some(dir) = portable::data_dir() {
                 builder = builder.data_directory(dir);
             }
