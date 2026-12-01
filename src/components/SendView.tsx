@@ -1,3 +1,4 @@
+import PreviewPanel from "./PreviewPanel";
 import { useEffect, useRef, useState } from "react";
 import { formatCount, hex2, sentFrame, type SentFrame } from "../api";
 import { ascii, frameHex, paint } from "../frameData";
@@ -47,9 +48,7 @@ export default function SendView() {
   const hasMarks = frames.some((f) => (f.spans?.length ?? 0) > 0);
 
   return (
-    <section className="screen">
-      <header className="screen-head">
-        <span className="screen-name">发送数据</span>
+    <PreviewPanel title="发送数据" tools={<>
 
         {hasMarks && (
           <div className="legend">
@@ -68,7 +67,7 @@ export default function SendView() {
         <span className="screen-note">
           {engine ? `采样显示 · 实际已发 ${formatCount(sent)} 帧 · 右键复制 / 双击查看全部` : ""}
         </span>
-      </header>
+      </>}>
 
       <OverlayScrollArea
         className="screen-body"
@@ -133,6 +132,6 @@ export default function SendView() {
       </OverlayScrollArea>
       {rowMenu.menu}
       {detail && <FrameDetail frame={detail} onClose={() => setDetail(null)} />}
-    </section>
+    </PreviewPanel>
   );
 }

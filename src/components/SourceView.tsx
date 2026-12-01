@@ -1,3 +1,4 @@
+import PreviewPanel from "./PreviewPanel";
 import { useEffect, useRef } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { formatCount, sourceLine } from "../api";
@@ -35,13 +36,11 @@ export default function SourceView() {
   }, [firstIdx, lastIdx, lineCount, requestRange]);
 
   return (
-    <section className="screen">
-      <header className="screen-head">
-        <span className="screen-name">数据原文</span>
+    <PreviewPanel title="数据原文" tools={<>
         <span className="screen-note">
           {file ? `${formatCount(lineCount)} 行 · 右键复制原文` : ""}
         </span>
-      </header>
+      </>}>
 
       <OverlayScrollArea className="screen-body" ref={scrollRef}>
         {!file ? (
@@ -94,6 +93,6 @@ export default function SourceView() {
         )}
       </OverlayScrollArea>
       {rowMenu.menu}
-    </section>
+    </PreviewPanel>
   );
 }

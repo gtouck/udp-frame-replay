@@ -1,0 +1,463 @@
+//! 独立的 UDP 监听任务。累计计数覆盖整轮监听，只有明细使用固定容量。
+use parking_lot::Mutex;
+use serde::Serialize;
+use std::{
+    collections::BTreeMap,
+    io::ErrorKind,
+    net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    },
+    thread::{self, JoinHandle},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+};
+
+pub mod history;
+const SOURCES: usize = 256;
+mod recording;
+use recording::Recording;
+
+#[derive(Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Counts {
+    packets: u64,
+    bytes: u64,
+    last_at: u64,
+    mbps: f64,
+    #[serde(skip)]
+    previous_bytes: u64,
+}
+
+impl Counts {
+    fn update_rate(&mut self, elapsed: f64) {
+        self.mbps = (self.bytes - self.previous_bytes) as f64 * 8.0 / elapsed / 1_000_000.0;
+        self.previous_bytes = self.bytes;
+    }
+}
+
+#[derive(Clone, Serialize)]
+struct Packet {
+    id: u64,
+    at: u64,
+    source: SocketAddr,
+    length: usize,
+    #[serde(skip)]
+    payload: Arc<[u8]>,
+    overflow: bool,
+}
+
+#[derive(Default, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Snapshot {
+    running: bool,
+    address: Option<SocketAddr>,
+    group: Option<Ipv4Addr>,
+    interface: Option<Ipv4Addr>,
+    error: Option<String>,
+    packets: u64,
+    bytes: u64,
+    mbps: f64,
+    pps: f64,
+    sources: BTreeMap<SocketAddr, Counts>,
+    other: Counts,
+    preview_enabled: bool,
+    log_path: Option<String>,
+    recording: bool,
+    logged: u64,
+    log_error: Option<String>,
+    session: u64,
+}
+
+impl Snapshot {
+    fn record(&mut self, source: SocketAddr, payload: &[u8], logging: bool) -> Option<Packet> {
+        let at = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis() as u64;
+        self.packets += 1;
+        self.bytes += payload.len() as u64;
+        let overflow = self.sources.len() >= SOURCES && !self.sources.contains_key(&source);
+        let stats = if !overflow {
+            self.sources.entry(source).or_default()
+        } else {
+            &mut self.other
+        };
+        stats.packets += 1;
+        stats.bytes += payload.len() as u64;
+        stats.last_at = at;
+        if !self.preview_enabled && !logging {
+            return None;
+        }
+        let packet = Packet {
+            id: self.packets,
+            overflow,
+            source,
+            at,
+            length: payload.len(),
+            payload: Arc::from(payload),
+        };
+        Some(packet)
+    }
+}
+
+#[derive(Default)]
+pub struct Receiver {
+    data: Arc<Mutex<Snapshot>>,
+    stop: Arc<AtomicBool>,
+    worker: Option<JoinHandle<()>>,
+    log: Arc<Mutex<Option<Recording>>>,
+    history: history::Shared,
+}
+
+impl Receiver {
+    fn start(
+        &mut self,
+        ip: IpAddr,
+        port: u16,
+        group: Option<Ipv4Addr>,
+        preview: bool,
+        log_path: Option<String>,
+    ) -> Result<(), String> {
+        if self.data.lock().running {
+            return Err("正在监听，请先停止当前任务".into());
+        }
+        if let Some(worker) = self.worker.take() {
+            let _ = worker.join();
+        }
+        if group.is_some_and(|addr| !addr.is_multicast() || !ip.is_ipv4()) {
+            return Err("请使用 IPv4 监听地址和有效的 IPv4 组播地址".into());
+        }
+        let bind_ip = if group.is_some() {
+            IpAddr::V4(Ipv4Addr::UNSPECIFIED)
+        } else {
+            ip
+        };
+        let socket = UdpSocket::bind((bind_ip, port))
+            .map_err(|e| format!("绑定 {bind_ip}:{port} 失败：{e}"))?;
+        // 增加突发流量的缓冲空间，系统可按本机上限调整。
+        let _ = socket2::SockRef::from(&socket).set_recv_buffer_size(4 * 1024 * 1024);
+        if let (Some(addr), IpAddr::V4(interface)) = (group, ip) {
+            socket
+                .join_multicast_v4(&addr, &interface)
+                .map_err(|e| format!("加入组播 {addr} 失败：{e}"))?;
+        }
+        socket
+            .set_read_timeout(Some(Duration::from_millis(100)))
+            .map_err(|e| e.to_string())?;
+        let data = Arc::new(Mutex::new(Snapshot {
+            running: true,
+            address: Some(socket.local_addr().map_err(|e| e.to_string())?),
+            group,
+            interface: match (group, ip) {
+                (Some(_), IpAddr::V4(addr)) => Some(addr),
+                _ => None,
+            },
+            preview_enabled: preview,
+            session: self.data.lock().session + 1,
+            ..Default::default()
+        }));
+        let shared = Arc::clone(&data);
+        let history = history::Shared::default();
+        let writer = Some(Recording::open(log_path, data.clone(), history.clone())?);
+        let log = Arc::new(Mutex::new(writer));
+        let active_log = Arc::clone(&log);
+        self.stop.store(false, Ordering::Release);
+        let stop = Arc::clone(&self.stop);
+        self.worker = Some(
+            thread::Builder::new()
+                .name("udp-receiver".into())
+                .spawn(move || receive(socket, shared, stop, active_log))
+                .map_err(|e| e.to_string())?,
+        );
+        self.data = data;
+        self.log = log;
+        self.history = history;
+        Ok(())
+    }
+    pub(crate) fn stop(&mut self) {
+        self.stop.store(true, Ordering::Release);
+        if let Some(worker) = self.worker.take() {
+            let _ = worker.join();
+        }
+    }
+}
+
+impl Drop for Receiver {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
+fn receive(
+    socket: UdpSocket,
+    data: Arc<Mutex<Snapshot>>,
+    stop: Arc<AtomicBool>,
+    log: Arc<Mutex<Option<Recording>>>,
+) {
+    let mut buffer = [0; 65536];
+    let (mut start, mut packets, mut bytes) = (Instant::now(), 0, 0);
+    while !stop.load(Ordering::Acquire) {
+        match socket.recv_from(&mut buffer) {
+            Ok((n, source)) => {
+                let mut log = log.lock();
+                let mut stats = data.lock();
+                let preview = stats.preview_enabled;
+                let recording = stats.recording;
+                let packet = stats.record(source, &buffer[..n], recording);
+                drop(stats);
+                if let (Some(writer), Some(packet)) = (log.as_ref(), packet) {
+                    if !writer.send(packet, preview) {
+                        log.take();
+                    }
+                }
+            }
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    ErrorKind::TimedOut | ErrorKind::WouldBlock | ErrorKind::Interrupted
+                ) => {}
+            Err(e) => {
+                data.lock().error = Some(format!("接收失败：{e}"));
+                break;
+            }
+        }
+        let elapsed = start.elapsed().as_secs_f64();
+        if elapsed >= 1.0 {
+            let mut s = data.lock();
+            s.mbps = (s.bytes - bytes) as f64 * 8.0 / elapsed / 1_000_000.0;
+            s.pps = (s.packets - packets) as f64 / elapsed;
+            for source in s.sources.values_mut() {
+                source.update_rate(elapsed);
+            }
+            s.other.update_rate(elapsed);
+            (start, packets, bytes) = (Instant::now(), s.packets, s.bytes);
+        }
+    }
+    let mut log = log.lock();
+    log.take();
+    let mut s = data.lock();
+    s.running = false;
+    s.mbps = 0.0;
+    s.pps = 0.0;
+    s.other.mbps = 0.0;
+    for source in s.sources.values_mut() {
+        source.mbps = 0.0;
+    }
+}
+
+#[tauri::command]
+pub fn start_receiver(
+    state: tauri::State<'_, Mutex<Receiver>>,
+    ip: IpAddr,
+    port: u16,
+    group: Option<Ipv4Addr>,
+    preview: Option<bool>,
+    log_path: Option<String>,
+) -> Result<(), String> {
+    if port == 0 {
+        return Err("端口须为 1 至 65535".into());
+    }
+    state
+        .lock()
+        .start(ip, port, group, preview.unwrap_or(false), log_path)
+}
+
+#[tauri::command]
+pub fn stop_receiver(state: tauri::State<'_, Mutex<Receiver>>) {
+    state.lock().stop();
+}
+
+#[tauri::command]
+pub fn receiver_status(state: tauri::State<'_, Mutex<Receiver>>) -> Snapshot {
+    state.lock().data.lock().clone()
+}
+fn history_view(
+    state: &tauri::State<'_, Mutex<Receiver>>,
+    session: u64,
+) -> Result<history::View, String> {
+    let r = state.lock();
+    if r.data.lock().session != session {
+        return Err("监听会话已更换".into());
+    }
+    let view = r.history.lock().view();
+    Ok(view)
+}
+#[tauri::command]
+pub async fn receiver_packet(
+    state: tauri::State<'_, Mutex<Receiver>>,
+    session: u64,
+    id: u64,
+) -> Result<Vec<u8>, String> {
+    let view = history_view(&state, session)?;
+    tauri::async_runtime::spawn_blocking(move || view.packet(id))
+        .await
+        .map_err(|e| e.to_string())?
+}
+#[tauri::command]
+pub async fn receiver_history_page(
+    state: tauri::State<'_, Mutex<Receiver>>,
+    session: u64,
+    source: Option<String>,
+    start: i64,
+    count: usize,
+    byte_start: usize,
+    byte_count: usize,
+) -> Result<history::Page, String> {
+    let view = history_view(&state, session)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        view.page(
+            source.as_deref(),
+            start,
+            count.clamp(1, 200),
+            byte_start.min(65536),
+            byte_count.min(2048),
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+#[tauri::command]
+pub async fn receiver_history_find(
+    state: tauri::State<'_, Mutex<Receiver>>,
+    session: u64,
+    source: Option<String>,
+    packet_id: Option<u64>,
+    hex: Option<String>,
+    from_id: Option<u64>,
+    direction: String,
+) -> Result<Option<history::Hit>, String> {
+    let view = history_view(&state, session)?;
+    let prev = direction == "prev";
+    let text = hex.unwrap_or_default();
+    if packet_id.is_none()
+        && (text.is_empty() || text.len() % 2 != 0 || !text.bytes().all(|b| b.is_ascii_hexdigit()))
+    {
+        return Err("请输入成对的十六进制字节".into());
+    }
+    let needle = text
+        .as_bytes()
+        .chunks_exact(2)
+        .map(|b| u8::from_str_radix(std::str::from_utf8(b).unwrap(), 16).unwrap())
+        .collect::<Vec<_>>();
+    tauri::async_runtime::spawn_blocking(move || {
+        view.find(
+            source.as_deref(),
+            packet_id,
+            &needle,
+            from_id.unwrap_or(if prev { i64::MAX as u64 } else { 0 }),
+            prev,
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+#[tauri::command]
+pub fn receiver_preview(state: tauri::State<'_, Mutex<Receiver>>, enabled: bool) {
+    state.lock().data.lock().preview_enabled = enabled;
+}
+#[tauri::command]
+pub fn receiver_recording(
+    state: tauri::State<'_, Mutex<Receiver>>,
+    path: Option<String>,
+) -> Result<(), String> {
+    let r = state.lock();
+    let mut log = r.log.lock();
+    if !r.data.lock().running {
+        return Err("监听已停止".into());
+    }
+    if let Some(path) = path {
+        if r.data.lock().recording {
+            return Err("正在录制".into());
+        }
+        let writer = Recording::open(Some(path), r.data.clone(), r.history.clone())?;
+        log.take();
+        *log = Some(writer);
+        r.data.lock().recording = true;
+    } else {
+        log.take();
+        *log = Some(Recording::open(None, r.data.clone(), r.history.clone())?);
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn full_log_appends_and_flushes_even_without_preview() {
+        let path = std::env::temp_dir().join(format!(
+            "udp-log-{}-{}.log",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::write(&path, "previous\n").unwrap();
+        let mut r = Receiver::default();
+        let ip = IpAddr::V4(Ipv4Addr::LOCALHOST);
+        r.start(ip, 0, None, false, Some(path.to_str().unwrap().into()))
+            .unwrap();
+        let target = r.data.lock().address.unwrap();
+        let a = UdpSocket::bind((ip, 0)).unwrap();
+        let b = UdpSocket::bind((ip, 0)).unwrap();
+        let payload = vec![0xa5; 60_000];
+        a.send_to(&payload, target).unwrap();
+        b.send_to(&[], target).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while r.data.lock().packets < 2 && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(5));
+        }
+        r.stop();
+        let s = r.data.lock();
+        assert_eq!((s.logged, s.bytes, s.sources.len()), (2, 60_000, 2));
+        assert!(!s.recording);
+        let contents = std::fs::read_to_string(&path).unwrap();
+        let lines: Vec<_> = contents.lines().collect();
+        assert_eq!(lines.len(), 3);
+        assert_eq!(lines[0], "previous");
+        assert!(lines.iter().any(|l| l.ends_with(&format!(
+            "\t{}\t60000\t{}",
+            a.local_addr().unwrap(),
+            "A5".repeat(60_000)
+        ))));
+        assert!(lines
+            .iter()
+            .any(|l| l.ends_with(&format!("\t{}\t0\t", b.local_addr().unwrap()))));
+        std::fs::remove_file(path).unwrap();
+    }
+    #[test]
+    fn loopback_counts_empty_and_large_datagrams_and_retains_stopped_result() {
+        let mut receiver = Receiver::default();
+        let ip = IpAddr::V4(Ipv4Addr::LOCALHOST);
+        receiver.start(ip, 0, None, true, None).unwrap();
+        let address = receiver.data.lock().address.unwrap();
+        let tx = UdpSocket::bind((ip, 0)).unwrap();
+        for payload in [&[][..], &[7; 4096][..]] {
+            tx.send_to(payload, address).unwrap();
+        }
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while receiver.data.lock().packets != 2 && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(5));
+        }
+        receiver.stop();
+        let s = receiver.data.lock();
+        assert_eq!((s.packets, s.bytes), (2, 4096));
+        assert_eq!(s.sources[&tx.local_addr().unwrap()].packets, 2);
+        assert_eq!(
+            receiver.history.lock().view().packet(2).unwrap().len(),
+            4096
+        );
+        assert!(!s.running);
+        drop(s);
+        assert!(receiver
+            .start(ip, tx.local_addr().unwrap().port(), None, false, None)
+            .is_err());
+        assert_eq!(receiver.data.lock().packets, 2);
+        receiver
+            .start(ip, address.port(), None, false, None)
+            .unwrap();
+        assert_eq!(receiver.data.lock().packets, 0);
+    }
+}

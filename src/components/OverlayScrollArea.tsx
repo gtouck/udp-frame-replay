@@ -16,6 +16,8 @@ type OverlayScrollAreaProps = {
   children: ReactNode;
   className?: string;
   onScroll?: UIEventHandler<HTMLDivElement>;
+  label?: string;
+  onBrowseHistory?: () => void;
 };
 
 type DragState = {
@@ -55,7 +57,7 @@ const setScrollPosition = (
  * 真正滚动的仍是原生元素，因此滚轮、触控板、键盘和虚拟列表不受影响。
  */
 const OverlayScrollArea = forwardRef<HTMLDivElement, OverlayScrollAreaProps>(
-  function OverlayScrollArea({ children, className, onScroll }, forwardedRef) {
+  function OverlayScrollArea({ children, className, onScroll, label, onBrowseHistory }, forwardedRef) {
     const rootRef = useRef<HTMLDivElement>(null);
     const viewportRef = useRef<HTMLDivElement>(null);
     const verticalRailRef = useRef<HTMLDivElement>(null);
@@ -184,6 +186,7 @@ const OverlayScrollArea = forwardRef<HTMLDivElement, OverlayScrollAreaProps>(
 
       event.preventDefault();
       event.stopPropagation();
+      if (axis === "y") onBrowseHistory?.();
       event.currentTarget.setPointerCapture(event.pointerId);
       dragRef.current = {
         axis,
@@ -248,6 +251,7 @@ const OverlayScrollArea = forwardRef<HTMLDivElement, OverlayScrollAreaProps>(
       if (!viewport || !thumb) return;
 
       event.preventDefault();
+      if (axis === "y") onBrowseHistory?.();
       const rect = event.currentTarget.getBoundingClientRect();
       const trackSize = axis === "y" ? rect.height : rect.width;
       const thumbSize = axis === "y" ? thumb.offsetHeight : thumb.offsetWidth;
@@ -274,6 +278,7 @@ const OverlayScrollArea = forwardRef<HTMLDivElement, OverlayScrollAreaProps>(
         axis === "y"
           ? event.deltaY || event.deltaX
           : event.deltaX || event.deltaY;
+      if (axis === "y" && rawDelta < 0) onBrowseHistory?.();
       const delta =
         event.deltaMode === WheelEvent.DOM_DELTA_LINE
           ? rawDelta * 16
@@ -297,6 +302,9 @@ const OverlayScrollArea = forwardRef<HTMLDivElement, OverlayScrollAreaProps>(
           className="overlay-scroll-viewport"
           ref={viewportRef}
           onScroll={handleScroll}
+          tabIndex={label ? 0 : undefined} aria-label={label} role={label ? "region" : undefined}
+          onWheel={onBrowseHistory && (e => { if (e.deltaY < 0) onBrowseHistory(); })}
+          onKeyDown={onBrowseHistory && (e => { if (["Home", "ArrowUp", "PageUp"].includes(e.key)) onBrowseHistory(); })}
         >
           {children}
         </div>

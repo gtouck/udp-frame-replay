@@ -140,3 +140,27 @@
     }
   }
 }
+
+/* 接收页让原生亚克力从面板之间透出，数据表保留较厚的阅读底色。 */
+:root[data-theme="glass"] {
+  & .receiver, & .rx-tables { background:transparent; }
+  & .receiver { gap:6px; padding:6px 8px 0; }
+  & :is(.rx-controls, .rx-stats, .rx-tables > .screen) {
+    background:var(--glass-material); border:1px solid var(--seam);
+    border-radius:10px; box-shadow:var(--glass-rim);
+  }
+  & .rx-controls { padding:8px 12px; }
+  & .rx-tables { gap:7px; }
+  & .rx-stats { overflow:hidden; }
+  & .rx-tables .screen-body { background:var(--screen); }
+  & .rx-footer { margin-inline:-8px; padding-inline:16px; background:var(--glass-material); box-shadow:var(--glass-rim); }
+}
+@media not (prefers-reduced-transparency: reduce) {
+  :root[data-theme="glass"][data-backdrop="acrylic"] {
+    & .rx-controls { background:color-mix(in srgb,var(--glass-material) 54%,transparent); }
+    & .rx-stats { background:color-mix(in srgb,var(--glass-material) 48%,transparent); }
+    & .rx-tables > .screen { background:transparent; }
+    & .rx-history-summary { background:color-mix(in srgb,var(--glass-material) 76%,transparent); }
+    & .rx-tables .screen-body, & .frame-body { background:color-mix(in srgb,var(--screen) 78%,transparent); }
+  }
+}

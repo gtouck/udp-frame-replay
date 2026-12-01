@@ -42,6 +42,13 @@
 
       // ── 模拟中的发送任务 ──────────────────────────────────
       let run = null;
+      const emptyReceiver = () => ({
+        running: false, address: null, group: null, interface: null, error: null,
+        packets: 0, bytes: 0, mbps: 0, pps: 0, sources: {}, recent: [],
+        session: 0, previewEnabled: false, recording: false, logPath: null, logged: 0, logError: null,
+        other: { packets: 0, bytes: 0, lastAt: 0, mbps: 0 },
+      });
+      let receiver = emptyReceiver();
       let logSeq = 0;
       const logs = [];
       const frameCache = new Map();
@@ -168,6 +175,20 @@
                 { name: "lo0", ip: "127.0.0.1", isLoopback: true },
               ];
 
+            case "receiver_history_page": return {rows:[],total:0,start:0};
+            case "receiver_history_find": return null;
+            case "receiver_status": return receiver;
+            case "start_receiver":
+              receiver = { ...emptyReceiver(), running: true, address: args.ip + ":" + args.port,
+                group: args.group, interface: args.group ? args.ip : null, session: receiver.session + 1,
+                previewEnabled: args.preview, recording: !!args.logPath, logPath: args.logPath };
+              return null;
+            case "receiver_preview": receiver.previewEnabled = args.enabled; return null;
+            case "receiver_recording": receiver.recording = !!args.path; receiver.logPath = args.path || receiver.logPath; return null;
+            case "stop_receiver":
+              receiver.running = false;
+              receiver.recording = false;
+              return null;
             case "start_send": {
               frameCache.clear();
               const c = args.config;

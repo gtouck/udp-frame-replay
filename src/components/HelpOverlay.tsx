@@ -1,4 +1,5 @@
-import { useEffect } from "react";
+import AppDialog from "./AppDialog";
+import OverlayScrollArea from "./OverlayScrollArea";
 
 /**
  * 应用内速查卡。
@@ -8,31 +9,9 @@ import { useEffect } from "react";
  * 逐条规则的细节仍然归手册管。
  */
 export default function HelpOverlay({ onClose }: { onClose: () => void }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
   return (
-    <div className="help-backdrop" onClick={onClose}>
-      <div
-        className="help-card"
-        role="dialog"
-        aria-modal="true"
-        aria-label="快速上手"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <header className="help-head">
-          <span className="help-title">快速上手</span>
-          <button className="btn btn-slim" onClick={onClose}>
-            关闭
-          </button>
-        </header>
-
-        <div className="help-body">
+    <AppDialog className="quick-help" title="快速上手" label="快速上手" onClose={onClose}>
+      <OverlayScrollArea className="help-scroll" label="快速上手内容"><div className="help-body">
           <section className="help-sec">
             <h3>五步走完一次发送</h3>
             <ol className="help-steps">
@@ -115,8 +94,7 @@ export default function HelpOverlay({ onClose }: { onClose: () => void }) {
               配置会自动记住，下次打开就在；要带到别的机器上，用「配置档」存成 JSON。
             </p>
           </section>
-        </div>
-      </div>
-    </div>
+      </div></OverlayScrollArea>
+    </AppDialog>
   );
 }

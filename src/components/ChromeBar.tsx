@@ -24,7 +24,10 @@ const cut = (p: string) => Math.max(p.lastIndexOf("/"), p.lastIndexOf("\\"));
 const dirOf = (p: string) => (cut(p) < 0 ? "" : p.slice(0, cut(p) + 1));
 const baseOf = (p: string) => (cut(p) < 0 ? p : p.slice(cut(p) + 1));
 
-export default function ChromeBar() {
+export default function ChromeBar({ receiving, onNavigate }: {
+  receiving: boolean;
+  onNavigate: (receiving: boolean) => void;
+}) {
   const file = useStore((s) => s.file);
   const setFile = useStore((s) => s.setFile);
   const setNotice = useStore((s) => s.setNotice);
@@ -120,13 +123,15 @@ export default function ChromeBar() {
         draggable={false}
         data-tauri-drag-region
       />
-      <span className="bar-title" data-tauri-drag-region>
-        数据帧回放
-      </span>
+      <nav className="bar-title segments" aria-label="工具">
+        <button className="segment" aria-pressed={!receiving} onClick={() => onNavigate(false)}>回放发送</button>
+        <button className="segment" aria-pressed={receiving} onClick={() => onNavigate(true)}>接收监测</button>
+      </nav>
       <span className="bar-version" data-tauri-drag-region>
         v{appVersion}
       </span>
 
+      {receiving ? <span className="bar-path" data-tauri-drag-region>UDP 接收监测</span> : <>
       <span
         className="bar-path"
         data-empty={file ? undefined : "true"}
@@ -256,6 +261,7 @@ export default function ChromeBar() {
         </button>
       </div>
 
+      </>}
       {helpOpen && <HelpOverlay onClose={() => setHelpOpen(false)} />}
     </header>
   );

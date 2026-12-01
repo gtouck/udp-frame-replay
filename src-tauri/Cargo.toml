@@ -29,6 +29,8 @@ parking_lot = "0.12"
 if-addrs = "0.13"
 encoding_rs = "0.8"
 thread-priority = "1"
+chrono = "0.4"
+rusqlite = { version = "0.32", features = ["bundled"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.59", features = ["Win32_Media"] }
