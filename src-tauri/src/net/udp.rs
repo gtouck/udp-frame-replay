@@ -176,6 +176,11 @@ impl UdpSender {
 
 fn resolve_dest(kind: &TargetKind) -> Result<SocketAddr, NetError> {
     match kind {
+        TargetKind::Unicast { host, port } if host.is_empty() || host.bytes().all(|b| b.is_ascii_digit() || b == b'.') => {
+            // 逐段输入的 IPv4 不能交给系统按主机名查询或按缩略地址解释。
+            let ip = host.parse::<Ipv4Addr>().map_err(|_| NetError::Resolve(format!("请输入完整的 IPv4 地址：{host}")))?;
+            Ok(SocketAddr::new(ip.into(), *port))
+        }
         TargetKind::Unicast { host, port } => (host.as_str(), *port)
             .to_socket_addrs()
             .map_err(|e| NetError::Resolve(format!("{host}:{port} — {e}")))?
@@ -328,6 +333,17 @@ mod tests {
             },
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn partial_ipv4_is_rejected_and_hostnames_still_resolve() {
+        let resolve = |host: &str| resolve_dest(&TargetKind::Unicast { host: host.into(), port: 9000 });
+        for host in ["", ".", "192", "192.", "192.168.", "127.1", "256.0.0.1"] {
+            assert!(matches!(resolve(host), Err(NetError::Resolve(_))), "{host}");
+        }
+        assert_eq!(resolve("127.0.0.1").unwrap().ip(), IpAddr::V4(Ipv4Addr::LOCALHOST));
+        assert!(resolve("::1").unwrap().ip().is_loopback());
+        assert!(resolve("localhost").is_ok());
     }
 
     #[test]

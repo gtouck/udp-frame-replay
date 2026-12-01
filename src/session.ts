@@ -15,6 +15,7 @@ import {
   defaultParseConfig,
   defaultTargetConfig,
   type SendConfig,
+  type TargetConfig,
 } from "./api";
 
 const CONFIG_KEY = "frame-replay.config";
@@ -40,19 +41,20 @@ export const defaultConfig = (): SendConfig => ({
  * 任何一步出问题都退回默认值 —— 一份坏掉的快照绝不能让软件打不开，
  * 那比丢配置严重得多。
  */
-export function restoreConfig(): SendConfig {
+export function restoreConfig(): SendConfig & { inactiveTarget?: TargetConfig } {
   const fallback = defaultConfig();
   try {
     const raw = localStorage.getItem(CONFIG_KEY);
     if (!raw) return fallback;
 
-    const saved = JSON.parse(raw) as { version?: number; config?: SendConfig };
+    const saved = JSON.parse(raw) as { version?: number; config?: SendConfig; inactiveTarget?: TargetConfig };
     if (saved.version !== VERSION || !saved.config) return fallback;
 
     // 逐部分合并：快照里缺的部分用默认值补，多的部分忽略。
     // 这样新增一个配置项不必立刻升版本号作废所有人的快照。
     const c = saved.config;
     return {
+      inactiveTarget: saved.inactiveTarget,
       parse: { ...fallback.parse, ...c.parse },
       filter: { ...fallback.filter, ...c.filter },
       mutate: { ...fallback.mutate, ...c.mutate },
@@ -64,9 +66,9 @@ export function restoreConfig(): SendConfig {
   }
 }
 
-export function persistConfig(config: SendConfig) {
+export function persistConfig(config: SendConfig, inactiveTarget?: TargetConfig) {
   try {
-    localStorage.setItem(CONFIG_KEY, JSON.stringify({ version: VERSION, config }));
+    localStorage.setItem(CONFIG_KEY, JSON.stringify({ version: VERSION, config, inactiveTarget }));
   } catch {
     /* 隐私模式或配额满：记不住而已，不影响本次使用 */
   }

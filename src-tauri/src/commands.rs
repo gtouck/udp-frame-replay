@@ -298,14 +298,16 @@ pub fn clear_log(state: State<'_, AppState>) {
 
 /// 检查整套配置，一次返回全部问题。界面在配置变动时随时调用。
 #[tauri::command]
-pub fn preflight_check(config: SendConfig, state: State<'_, AppState>) -> Vec<Problem> {
+pub async fn preflight_check(config: SendConfig, state: State<'_, AppState>) -> Result<Vec<Problem>, String> {
     let active = state
         .engine
         .lock()
         .as_ref()
         .is_some_and(|e| !e.is_finished());
-    let guard = state.source.read();
-    preflight::check(&config, guard.as_deref(), active)
+    let source = state.source.read().clone();
+    tauri::async_runtime::spawn_blocking(move || preflight::check(&config, source.as_deref(), active))
+        .await
+        .map_err(|e| e.to_string())
 }
 
 // ── 配置档 ──────────────────────────────────────────────────

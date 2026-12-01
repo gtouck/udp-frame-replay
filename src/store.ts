@@ -53,6 +53,7 @@ interface AppStore {
   removeMutationRule: (i: number) => void;
 
   target: TargetConfig;
+  inactiveTarget?: TargetConfig;
   setTarget: (patch: Partial<TargetConfig>) => void;
   setTargetMode: (mode: TargetConfig["mode"]) => void;
 
@@ -231,12 +232,16 @@ export const useStore = create<AppStore>((set) => ({
     set((s) => ({ mutate: { rules: s.mutate.rules.filter((_, j) => j !== i) } })),
 
   target: restored.target,
+  inactiveTarget: restored.inactiveTarget,
   setTarget: (patch) =>
     set((s) => ({ target: { ...s.target, ...patch } as TargetConfig })),
 
   setTargetMode: (mode) =>
     set((s) => {
       if (s.target.mode === mode) return s;
+      if (s.inactiveTarget?.mode === mode) {
+        return { target: s.inactiveTarget, inactiveTarget: s.target };
+      }
       const common = {
         bindAddr: s.target.bindAddr,
         bindPort: s.target.bindPort,
@@ -254,7 +259,7 @@ export const useStore = create<AppStore>((set) => ({
               loopback: true,
               ...common,
             };
-      return { target };
+      return { target, inactiveTarget: s.target };
     }),
 
   pacing: restored.pacing,
@@ -287,6 +292,7 @@ export const useStore = create<AppStore>((set) => ({
       filter: c.filter ?? { rules: [] },
       mutate: c.mutate ?? { rules: [] },
       target: c.target,
+      inactiveTarget: c.target.mode === s.target.mode ? s.inactiveTarget : s.target,
       pacing: c.pacing,
       // 解析与筛选都换了，预览缓存必须整体作废
       previewVersion: s.previewVersion + 1,
