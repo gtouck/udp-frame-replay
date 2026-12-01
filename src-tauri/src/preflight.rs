@@ -10,7 +10,7 @@ use serde::Serialize;
 use crate::config::{MutationOp, SendConfig, TargetKind};
 use crate::filter::{CompiledFilter, FilterError};
 use crate::mutate::{CompiledMutations, MutateError};
-use crate::net::{NetError, UdpSender};
+use crate::net::{Channel, NetError};
 use crate::source::DataSource;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -228,10 +228,10 @@ fn check_target(cfg: &SendConfig, engine_active: bool, out: &mut Vec<Problem>) {
     // 直接试着建一遍套接字：地址格式、组播地址范围、绑定权限一次全验到。
     // 但任务正在跑时不能建 —— 本地端口已经被它占着，会报出假错误。
     if !engine_active {
-        if let Err(e) = UdpSender::build(&cfg.target) {
+        if let Err(e) = Channel::check(&cfg.target) {
             let field = match &e {
                 NetError::Resolve(_) => Some(match &cfg.target.kind {
-                    TargetKind::Unicast { .. } => "host",
+                    TargetKind::Unicast { .. } | TargetKind::Tcp { .. } => "host",
                     TargetKind::Multicast { .. } => "group",
                 }),
                 NetError::NotMulticast(_) | NetError::MulticastIpv6Unsupported => Some("group"),

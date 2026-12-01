@@ -45,6 +45,7 @@ fn run(
     start_line: u64,
     end_line: u64,
 ) {
+    let udp = !matches!(cfg.target.kind, crate::config::TargetKind::Tcp { .. });
     let enc = cfg.parse.encoding;
     let mut mutator = Mutator::new(mutations);
     // 修改后的帧写进这个缓冲，再和槽位交换 —— 交换只动指针，不拷贝字节
@@ -60,7 +61,7 @@ fn run(
     let mut mutation_issue_logged = false;
 
     'outer: loop {
-        if shared.stopping() {
+        if shared.stopping() || shared.state() == S_FINISHED {
             break;
         }
 
@@ -82,7 +83,7 @@ fn run(
 
         // 取一个空槽。取不到说明发送线程还没跟上，等一下再来。
         let mut frame = loop {
-            if shared.stopping() {
+            if shared.stopping() || shared.state() == S_FINISHED {
                 break 'outer;
             }
             match shared.ring.take_free() {
@@ -113,7 +114,7 @@ fn run(
             continue;
         }
 
-        if frame.data.len() > MAX_UDP_PAYLOAD {
+        if udp && frame.data.len() > MAX_UDP_PAYLOAD {
             shared.stats.oversize.fetch_add(1, Ordering::Relaxed);
             if !oversize_logged {
                 oversize_logged = true;
@@ -158,7 +159,7 @@ fn run(
             }
 
             // 改完可能超出 UDP 单包上限
-            if frame.data.len() > MAX_UDP_PAYLOAD {
+            if udp && frame.data.len() > MAX_UDP_PAYLOAD {
                 shared.stats.oversize.fetch_add(1, Ordering::Relaxed);
                 shared.ring.recycle(frame);
                 line += 1;
@@ -180,14 +181,4 @@ fn run(
 
     // 告诉发送线程「不会再有新帧了」，它把剩下的发完就可以收尾
     shared.producer_done.store(true, Ordering::Release);
-
-    // 正常跑完（不是被叫停）且已经没有待发帧时，直接置为完成
-    if !shared.stopping() && shared.ring.pending() == 0 {
-        let _ = shared.state.compare_exchange(
-            crate::engine::S_RUNNING,
-            S_FINISHED,
-            Ordering::AcqRel,
-            Ordering::Acquire,
-        );
-    }
 }

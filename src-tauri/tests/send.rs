@@ -789,3 +789,36 @@ fn filter_sees_original_bytes_not_mutated_ones() {
     assert_eq!(frames.len(), 1, "只有首字节原本是 AA 的那一行通过筛选");
     assert_eq!(frames[0][0], 0xFF, "通过之后才被改成 FF");
 }
+
+#[test]
+fn tcp_replay_uses_one_stream_and_accepts_large_frames() {
+    use std::{io::Read, net::TcpListener};
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let path = temp_file(&format!(
+        "[TX] 1 发送 {}\n[TX] 2 发送 CA FE\n",
+        "A5 ".repeat(70000)
+    ));
+    let mut config = cfg(port);
+    config.target.kind = TargetKind::Tcp {
+        host: "127.0.0.1".into(),
+        port,
+    };
+    let engine = Engine::start(
+        Arc::new(DataSource::open(&path).unwrap()),
+        config,
+        Arc::new(LogSink::default()),
+    )
+    .unwrap();
+    let (mut stream, _) = listener.accept().unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
+    let mut bytes = vec![];
+    stream.read_to_end(&mut bytes).unwrap();
+    assert_eq!(bytes.len(), 70002);
+    assert!(bytes[..70000].iter().all(|b| *b == 0xa5));
+    assert_eq!(&bytes[70000..], &[0xca, 0xfe]);
+    engine.shutdown();
+    std::fs::remove_file(path).unwrap();
+}

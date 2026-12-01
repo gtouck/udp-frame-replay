@@ -24,7 +24,7 @@ export default function HelpOverlay({ onClose }: { onClose: () => void }) {
                 数据。不对就在左边「解析规则」里调，改一个数字立刻重画。
               </li>
               <li>
-                <b>填「发送目标」</b> —— 单播填 IP 和端口；组播还要选出站网卡。
+                <b>填「发送目标」</b> —— UDP 单播或 TCP 填目标地址和端口；组播可通过本地 IP 指定出站网卡。TCP 在开始回放时建立连接。
               </li>
               <li>
                 <b>填「节奏控制」</b> —— 发送间隔、起止行、是否循环。

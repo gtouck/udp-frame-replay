@@ -122,6 +122,7 @@ impl UdpSender {
 
             // 单播保留 connect：省去每包重复的地址解析，
             // 并且能收到 ICMP 端口不可达转成的 ECONNREFUSED。
+            TargetKind::Tcp { .. } => return Err(NetError::Resolve("TCP 目标需要流式通道".into())),
             TargetKind::Unicast { .. } => {
                 socket.connect(&SockAddr::from(dest))?;
                 Dispatch::Connected
@@ -174,18 +175,24 @@ impl UdpSender {
     }
 }
 
-fn resolve_dest(kind: &TargetKind) -> Result<SocketAddr, NetError> {
+pub(super) fn resolve_dest(kind: &TargetKind) -> Result<SocketAddr, NetError> {
     match kind {
-        TargetKind::Unicast { host, port } if host.is_empty() || host.bytes().all(|b| b.is_ascii_digit() || b == b'.') => {
+        TargetKind::Unicast { host, port } | TargetKind::Tcp { host, port }
+            if host.is_empty() || host.bytes().all(|b| b.is_ascii_digit() || b == b'.') =>
+        {
             // 逐段输入的 IPv4 不能交给系统按主机名查询或按缩略地址解释。
-            let ip = host.parse::<Ipv4Addr>().map_err(|_| NetError::Resolve(format!("请输入完整的 IPv4 地址：{host}")))?;
+            let ip = host
+                .parse::<Ipv4Addr>()
+                .map_err(|_| NetError::Resolve(format!("请输入完整的 IPv4 地址：{host}")))?;
             Ok(SocketAddr::new(ip.into(), *port))
         }
-        TargetKind::Unicast { host, port } => (host.as_str(), *port)
-            .to_socket_addrs()
-            .map_err(|e| NetError::Resolve(format!("{host}:{port} — {e}")))?
-            .next()
-            .ok_or_else(|| NetError::Resolve(format!("{host}:{port} 未解析到任何地址"))),
+        TargetKind::Unicast { host, port } | TargetKind::Tcp { host, port } => {
+            (host.as_str(), *port)
+                .to_socket_addrs()
+                .map_err(|e| NetError::Resolve(format!("{host}:{port} — {e}")))?
+                .next()
+                .ok_or_else(|| NetError::Resolve(format!("{host}:{port} 未解析到任何地址")))
+        }
 
         TargetKind::Multicast { group, port, .. } => {
             let ip: IpAddr = group
@@ -204,7 +211,7 @@ fn resolve_dest(kind: &TargetKind) -> Result<SocketAddr, NetError> {
     }
 }
 
-fn bind_local(socket: &Socket, cfg: &TargetConfig, ipv4: bool) -> Result<(), NetError> {
+pub(super) fn bind_local(socket: &Socket, cfg: &TargetConfig, ipv4: bool) -> Result<(), NetError> {
     let default_addr: IpAddr = if ipv4 {
         Ipv4Addr::UNSPECIFIED.into()
     } else {
@@ -212,17 +219,19 @@ fn bind_local(socket: &Socket, cfg: &TargetConfig, ipv4: bool) -> Result<(), Net
     };
 
     let addr: IpAddr = match &cfg.bind_addr {
-        Some(s) if !s.trim().is_empty() => s
-            .parse()
-            .map_err(|_| NetError::BadBindAddress(s.clone()))?,
+        Some(s) if !s.trim().is_empty() => {
+            s.parse().map_err(|_| NetError::BadBindAddress(s.clone()))?
+        }
         _ => default_addr,
     };
 
     let local = SocketAddr::new(addr, cfg.bind_port.unwrap_or(0));
-    socket.bind(&SockAddr::from(local)).map_err(|e| NetError::Bind {
-        addr: local.to_string(),
-        source: e,
-    })
+    socket
+        .bind(&SockAddr::from(local))
+        .map_err(|e| NetError::Bind {
+            addr: local.to_string(),
+            source: e,
+        })
 }
 
 /// 组播的出站网卡。
@@ -267,10 +276,9 @@ fn configure_multicast(
 
 fn describe(cfg: &TargetConfig, dest: SocketAddr) -> String {
     match &cfg.kind {
+        TargetKind::Tcp { .. } => format!("TCP → {dest}"),
         TargetKind::Unicast { .. } => format!("单播 → {dest}"),
-        TargetKind::Multicast {
-            interface, ttl, ..
-        } => {
+        TargetKind::Multicast { interface, ttl, .. } => {
             let via = match multicast_if(interface.as_deref(), cfg.bind_addr.as_deref()) {
                 Ok(ip) if !ip.is_unspecified() => ip.to_string(),
                 _ => "系统默认".to_string(),
@@ -337,11 +345,19 @@ mod tests {
 
     #[test]
     fn partial_ipv4_is_rejected_and_hostnames_still_resolve() {
-        let resolve = |host: &str| resolve_dest(&TargetKind::Unicast { host: host.into(), port: 9000 });
+        let resolve = |host: &str| {
+            resolve_dest(&TargetKind::Unicast {
+                host: host.into(),
+                port: 9000,
+            })
+        };
         for host in ["", ".", "192", "192.", "192.168.", "127.1", "256.0.0.1"] {
             assert!(matches!(resolve(host), Err(NetError::Resolve(_))), "{host}");
         }
-        assert_eq!(resolve("127.0.0.1").unwrap().ip(), IpAddr::V4(Ipv4Addr::LOCALHOST));
+        assert_eq!(
+            resolve("127.0.0.1").unwrap().ip(),
+            IpAddr::V4(Ipv4Addr::LOCALHOST)
+        );
         assert!(resolve("::1").unwrap().ip().is_loopback());
         assert!(resolve("localhost").is_ok());
     }
@@ -437,7 +453,10 @@ mod tests {
             ..unicast("127.0.0.1", 19005)
         };
         let s = UdpSender::build(&cfg).unwrap();
-        assert_eq!(s.local_addr().unwrap().ip(), IpAddr::V4(Ipv4Addr::LOCALHOST));
+        assert_eq!(
+            s.local_addr().unwrap().ip(),
+            IpAddr::V4(Ipv4Addr::LOCALHOST)
+        );
     }
 
     #[test]

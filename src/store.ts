@@ -53,7 +53,7 @@ interface AppStore {
   removeMutationRule: (i: number) => void;
 
   target: TargetConfig;
-  inactiveTarget?: TargetConfig;
+  savedTargets: Partial<Record<TargetConfig["mode"], TargetConfig>>;
   setTarget: (patch: Partial<TargetConfig>) => void;
   setTargetMode: (mode: TargetConfig["mode"]) => void;
 
@@ -232,24 +232,24 @@ export const useStore = create<AppStore>((set) => ({
     set((s) => ({ mutate: { rules: s.mutate.rules.filter((_, j) => j !== i) } })),
 
   target: restored.target,
-  inactiveTarget: restored.inactiveTarget,
+  savedTargets: restored.savedTargets ?? {},
   setTarget: (patch) =>
     set((s) => ({ target: { ...s.target, ...patch } as TargetConfig })),
 
   setTargetMode: (mode) =>
     set((s) => {
       if (s.target.mode === mode) return s;
-      if (s.inactiveTarget?.mode === mode) {
-        return { target: s.inactiveTarget, inactiveTarget: s.target };
-      }
+      const savedTargets = { ...s.savedTargets, [s.target.mode]: s.target };
+      const saved = savedTargets[mode];
+      if (saved?.mode === mode) return { target: saved, savedTargets };
       const common = {
         bindAddr: s.target.bindAddr,
         bindPort: s.target.bindPort,
         sendBufferBytes: s.target.sendBufferBytes,
       };
       const target: TargetConfig =
-        mode === "unicast"
-          ? { mode: "unicast", host: "127.0.0.1", port: s.target.port, ...common }
+        mode !== "multicast"
+          ? { mode, host: "127.0.0.1", port: s.target.port, ...common }
           : {
               mode: "multicast",
               group: "239.255.0.1",
@@ -259,7 +259,7 @@ export const useStore = create<AppStore>((set) => ({
               loopback: true,
               ...common,
             };
-      return { target, inactiveTarget: s.target };
+      return { target, savedTargets };
     }),
 
   pacing: restored.pacing,
@@ -292,7 +292,7 @@ export const useStore = create<AppStore>((set) => ({
       filter: c.filter ?? { rules: [] },
       mutate: c.mutate ?? { rules: [] },
       target: c.target,
-      inactiveTarget: c.target.mode === s.target.mode ? s.inactiveTarget : s.target,
+      savedTargets: { ...s.savedTargets, [s.target.mode]: s.target },
       pacing: c.pacing,
       // 解析与筛选都换了，预览缓存必须整体作废
       previewVersion: s.previewVersion + 1,

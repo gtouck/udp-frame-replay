@@ -180,7 +180,7 @@
             case "receiver_status": return receiver;
             case "start_receiver":
               receiver = { ...emptyReceiver(), running: true, address: args.ip + ":" + args.port,
-                group: args.group, interface: args.group ? args.ip : null, session: receiver.session + 1,
+                framing: args.framing ?? null, connections: 0, decodeErrors: 0, group: args.group, interface: args.group ? args.ip : null, session: receiver.session + 1,
                 previewEnabled: args.preview, recording: !!args.logPath, logPath: args.logPath };
               return null;
             case "receiver_preview": receiver.previewEnabled = args.enabled; return null;
@@ -200,8 +200,8 @@
                 intervalUs: c.pacing.intervalUs || 78,
                 spans: (c.mutate?.rules ?? []).some((r) => r.enabled),
                 desc:
-                  t.mode === "unicast"
-                    ? `单播 → ${t.host}:${t.port}`
+                  t.mode !== "multicast"
+                    ? `${t.mode === "tcp" ? "TCP" : "单播"} → ${t.host}:${t.port}`
                     : `组播 → ${t.group}:${t.port}（网卡 ${t.interface ?? "系统默认"}，TTL ${t.ttl}）`,
               };
               addLog("info", `开始发送 · ${run.desc}`);

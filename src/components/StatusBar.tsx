@@ -46,7 +46,7 @@ export default function StatusBar() {
   const statsId = useId();
   const noticeId = useId();
   const state = engine?.state ?? "idle";
-  const address = target.mode === "unicast" ? target.host : target.group;
+  const address = target.mode !== "multicast" ? target.host : target.group;
   const targetText = engine?.targetDesc || `${address}:${target.port}`;
   const issues = engine
     ? [

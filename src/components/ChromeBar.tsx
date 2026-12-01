@@ -40,6 +40,7 @@ export default function ChromeBar({ receiving, onNavigate }: {
   const [menuOpen, setMenuOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
 
+  const [starting,setStarting]=useState(false);
   const active = isActive(engine);
   const blocked = hasBlockingProblem(problems);
   const fileReasons = problems.flatMap((p, i) =>
@@ -75,7 +76,7 @@ export default function ChromeBar({ receiving, onNavigate }: {
   }
 
   async function pickFile() {
-    if (active) return;
+    if (active || starting) return;
     const picked = await open({
       multiple: false,
       directory: false,
@@ -95,12 +96,14 @@ export default function ChromeBar({ receiving, onNavigate }: {
   }
 
   async function start() {
+    if(starting) return;
+    setStarting(true);
     try {
       await startSend(configOf(useStore.getState()));
       setNotice(null);
     } catch (e) {
       setNotice(String(e));
-    }
+    } finally {setStarting(false);}
   }
 
   return (
@@ -131,7 +134,7 @@ export default function ChromeBar({ receiving, onNavigate }: {
         v{appVersion}
       </span>
 
-      {receiving ? <span className="bar-path" data-tauri-drag-region>UDP 接收监测</span> : <>
+      {receiving ? <span className="bar-path" data-tauri-drag-region>接收监测</span> : <>
       <span
         className="bar-path"
         data-empty={file ? undefined : "true"}
@@ -156,8 +159,8 @@ export default function ChromeBar({ receiving, onNavigate }: {
           id="pf-file-open"
           className="btn"
           onClick={pickFile}
-          disabled={active && !fileReasons}
-          aria-disabled={active}
+          disabled={starting || (active && !fileReasons)}
+          aria-disabled={active || starting}
           aria-describedby={fileReasons || undefined}
         >
           打开文件
@@ -169,7 +172,7 @@ export default function ChromeBar({ receiving, onNavigate }: {
             <button
               className="btn recent-btn"
               onClick={() => setMenuOpen((o) => !o)}
-              disabled={active}
+              disabled={active || starting}
               aria-expanded={menuOpen}
               aria-label="最近打开的文件"
               title="最近打开的文件"
@@ -207,7 +210,7 @@ export default function ChromeBar({ receiving, onNavigate }: {
         )}
 
         {file && (
-          <button className="btn" onClick={unload} disabled={active}>
+          <button className="btn" onClick={unload} disabled={active || starting}>
             关闭
           </button>
         )}
@@ -221,7 +224,7 @@ export default function ChromeBar({ receiving, onNavigate }: {
             className="btn"
             data-primary="true"
             onClick={start}
-            disabled={!file || blocked}
+            disabled={starting || !file || blocked}
             title={
               !file
                 ? "先打开一个数据文件"
@@ -230,7 +233,7 @@ export default function ChromeBar({ receiving, onNavigate }: {
                   : undefined
             }
           >
-            开始发送
+            {starting ? "正在启动…" : "开始发送"}
           </button>
         ) : paused ? (
           <button className="btn" data-primary="true" onClick={() => resumeSend()}>

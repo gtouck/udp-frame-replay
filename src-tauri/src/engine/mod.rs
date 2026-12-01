@@ -22,7 +22,7 @@ use crate::config::SendConfig;
 use crate::filter::{CompiledFilter, FilterError};
 use crate::log::LogSink;
 use crate::mutate::{CompiledMutations, MutateError, Span, SpanSet};
-use crate::net::{NetError, UdpSender};
+use crate::net::{Channel, NetError};
 use crate::source::DataSource;
 use ring::Ring;
 
@@ -270,6 +270,14 @@ impl Engine {
         cfg: SendConfig,
         log: Arc<LogSink>,
     ) -> Result<Self, EngineError> {
+        Self::start_with_channel(source, cfg, log, None)
+    }
+    pub(crate) fn start_with_channel(
+        source: Arc<DataSource>,
+        cfg: SendConfig,
+        log: Arc<LogSink>,
+        prepared: Option<Channel>,
+    ) -> Result<Self, EngineError> {
         // mmap 期间文件被外部截断会触发 SIGBUS，进程直接崩溃，
         // 常规错误处理兜不住，只能在开始前主动复检。
         source
@@ -296,11 +304,14 @@ impl Engine {
         let filter = CompiledFilter::compile(&cfg.filter, &cfg.parse.prefix)?;
         let mutations = CompiledMutations::compile(&cfg.mutate, &cfg.parse.prefix)?;
 
-        let udp = UdpSender::build(&cfg.target)?;
-        let target_desc = udp.description.clone();
+        let channel = match prepared {
+            Some(c) => c,
+            None => Channel::open(&cfg.target)?,
+        };
+        let target_desc = channel.description();
 
         log.info(format!("开始发送 · {target_desc}"));
-        if let Some(local) = udp.local_addr() {
+        if let Some(local) = channel.local_addr() {
             log.info(format!("本地端口 {local}"));
         }
         log.info(format!(
@@ -339,7 +350,7 @@ impl Engine {
             start,
             end,
         ));
-        threads.push(sender::spawn(shared.clone(), udp, cfg.pacing.clone()));
+        threads.push(sender::spawn(shared.clone(), channel, cfg.pacing.clone()));
 
         Ok(Engine { shared, threads })
     }

@@ -10,6 +10,7 @@ use crate::source::DataSource;
 
 #[derive(Default)]
 pub struct AppState {
+    pub start_gate: Mutex<()>,
     /// 用 `Arc` 持有：发送引擎需要在自己的线程上一直用着这份映射，
     /// 即使界面上把文件关掉了，正在跑的任务也不该被抽掉底下的数据。
     pub source: RwLock<Option<Arc<DataSource>>>,

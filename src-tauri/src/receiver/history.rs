@@ -104,7 +104,7 @@ impl History {
                 Err(e)
                     if log.is_none()
                         && e.sqlite_error_code() == Some(ErrorCode::DiskFull)
-                        && before >= SEGMENT_PAGES - 32 =>
+                        && before + p.length.div_ceil(4096) + 32 >= SEGMENT_PAGES =>
                 {
                     self.rotate(log)?
                 }

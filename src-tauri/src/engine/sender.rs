@@ -12,7 +12,7 @@ use crate::config::PacingConfig;
 use crate::engine::clock::Pacer;
 use crate::engine::ring::Frame;
 use crate::engine::{Shared, S_FINISHED, S_PAUSED, S_RUNNING, S_STOPPING};
-use crate::net::{SendFail, UdpSender};
+use crate::net::{Channel, SendFail};
 
 /// 缓冲满时的重试次数。再多也没意义，内核不会因为多问几次就腾出空间。
 const SEND_RETRIES: u32 = 3;
@@ -23,10 +23,10 @@ const IDLE_WAIT: Duration = Duration::from_micros(50);
 /// 暂停时的轮询间隔
 const PAUSE_WAIT: Duration = Duration::from_millis(5);
 
-pub fn spawn(shared: Arc<Shared>, udp: UdpSender, pacing: PacingConfig) -> JoinHandle<()> {
+pub fn spawn(shared: Arc<Shared>, channel: Channel, pacing: PacingConfig) -> JoinHandle<()> {
     thread::Builder::new()
         .name("frame-sender".into())
-        .spawn(move || run(shared, udp, pacing))
+        .spawn(move || run(shared, channel, pacing))
         .expect("创建发送线程失败")
 }
 
@@ -68,9 +68,10 @@ impl Drop for TimerResolution {
     }
 }
 
-fn run(shared: Arc<Shared>, udp: UdpSender, pacing: PacingConfig) {
+fn run(shared: Arc<Shared>, channel: Channel, pacing: PacingConfig) {
     // 提升优先级能明显改善定时稳定性，但普通用户权限下常常失败 —— 失败不致命
-    if let Err(e) = thread_priority::set_current_thread_priority(thread_priority::ThreadPriority::Max)
+    if let Err(e) =
+        thread_priority::set_current_thread_priority(thread_priority::ThreadPriority::Max)
     {
         shared.log.warn(format!(
             "无法提升发送线程优先级（{e:?}），高负载下时序抖动会变大"
@@ -92,15 +93,19 @@ fn run(shared: Arc<Shared>, udp: UdpSender, pacing: PacingConfig) {
 
     loop {
         match shared.state() {
-            S_STOPPING => break,
+            S_STOPPING | S_FINISHED => break,
 
             S_PAUSED => {
+                if shared.producer_done.load(Ordering::Acquire) && shared.ring.pending() == 0 {
+                    shared.state.store(S_FINISHED, Ordering::Release);
+                    break;
+                }
                 was_paused = true;
                 // 单步：有信用就放一帧，不受节拍约束
                 if shared.step_credits.load(Ordering::Acquire) > 0 {
                     shared.step_credits.fetch_sub(1, Ordering::AcqRel);
                     if let Some(frame) = shared.ring.pop_filled() {
-                        deliver(&shared, &udp, &frame, None, &mut warned);
+                        deliver(&shared, &channel, &frame, None, &mut warned);
                         shared.ring.recycle(frame);
                     }
                 } else {
@@ -144,7 +149,7 @@ fn run(shared: Arc<Shared>, udp: UdpSender, pacing: PacingConfig) {
             break;
         }
 
-        deliver(&shared, &udp, &frame, Some(interval_us), &mut warned);
+        deliver(&shared, &channel, &frame, Some(interval_us), &mut warned);
         shared.ring.recycle(frame);
     }
 
@@ -158,14 +163,20 @@ fn run(shared: Arc<Shared>, udp: UdpSender, pacing: PacingConfig) {
 
 fn deliver(
     shared: &Shared,
-    udp: &UdpSender,
+    channel: &Channel,
     frame: &Frame,
     interval_us: Option<u64>,
     warned: &mut Warned,
 ) {
-    match udp.send(&frame.data, SEND_RETRIES) {
+    match channel.send(&frame.data, SEND_RETRIES, || shared.stopping()) {
         Ok(_) => {
-            shared.record_sent(frame.line_no, &frame.data, &frame.spans, now_ms(), interval_us);
+            shared.record_sent(
+                frame.line_no,
+                &frame.data,
+                &frame.spans,
+                now_ms(),
+                interval_us,
+            );
         }
 
         Err(SendFail::BufferFull) => {
@@ -192,6 +203,15 @@ fn deliver(
             }
         }
 
+        Err(SendFail::Io(kind)) if matches!(channel, Channel::Tcp(..)) => {
+            if !shared.stopping() {
+                shared.stats.io_errors.fetch_add(1, Ordering::Relaxed);
+                shared
+                    .log
+                    .error(format!("TCP 连接写入失败：{kind:?}，回放已结束"));
+                shared.state.store(S_FINISHED, Ordering::Release);
+            }
+        }
         Err(SendFail::Io(kind)) => {
             shared.stats.io_errors.fetch_add(1, Ordering::Relaxed);
             if !warned.io {

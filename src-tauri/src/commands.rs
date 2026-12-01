@@ -173,7 +173,39 @@ pub fn network_interfaces() -> Vec<InterfaceInfo> {
 // ── 发送控制 ────────────────────────────────────────────────
 
 #[tauri::command]
-pub fn start_send(config: SendConfig, state: State<'_, AppState>) -> Result<(), String> {
+pub async fn start_send(config: SendConfig, app: tauri::AppHandle) -> Result<(), String> {
+    use tauri::Manager;
+    tauri::async_runtime::spawn_blocking(move || start_engine(config, &app.state::<AppState>()))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+fn start_engine(config: SendConfig, state: &AppState) -> Result<(), String> {
+    let _start = state.start_gate.try_lock().ok_or("正在启动发送")?;
+    let source = state.source.read().clone().ok_or("尚未打开文件")?;
+    let prepared = if matches!(config.target.kind, crate::config::TargetKind::Tcp { .. }) {
+        if state
+            .engine
+            .lock()
+            .as_ref()
+            .is_some_and(|e| !e.is_finished())
+        {
+            return Err("正在发送，请先停止".into());
+        }
+        let channel =
+            crate::net::Channel::open(&config.target).map_err(|e| format!("TCP 连接失败：{e}"))?;
+        if !state
+            .source
+            .read()
+            .as_ref()
+            .is_some_and(|current| Arc::ptr_eq(current, &source))
+        {
+            return Err("连接期间数据文件已切换，请重新开始发送".into());
+        }
+        Some(channel)
+    } else {
+        None
+    };
     let mut slot = state.engine.lock();
 
     // 上一次跑完的引擎留在槽里，先收干净再启动新的
@@ -186,18 +218,12 @@ pub fn start_send(config: SendConfig, state: State<'_, AppState>) -> Result<(), 
         }
     }
 
-    let source = state
-        .source
-        .read()
-        .as_ref()
-        .cloned()
-        .ok_or("尚未打开文件")?;
-
-    let engine = Engine::start(source, config, state.log.clone()).map_err(|e| {
-        let msg = e.to_string();
-        state.log.error(format!("启动失败：{msg}"));
-        msg
-    })?;
+    let engine =
+        Engine::start_with_channel(source, config, state.log.clone(), prepared).map_err(|e| {
+            let msg = e.to_string();
+            state.log.error(format!("启动失败：{msg}"));
+            msg
+        })?;
 
     *slot = Some(engine);
     state.stopped_frames.lock().clear();
@@ -298,16 +324,21 @@ pub fn clear_log(state: State<'_, AppState>) {
 
 /// 检查整套配置，一次返回全部问题。界面在配置变动时随时调用。
 #[tauri::command]
-pub async fn preflight_check(config: SendConfig, state: State<'_, AppState>) -> Result<Vec<Problem>, String> {
+pub async fn preflight_check(
+    config: SendConfig,
+    state: State<'_, AppState>,
+) -> Result<Vec<Problem>, String> {
     let active = state
         .engine
         .lock()
         .as_ref()
         .is_some_and(|e| !e.is_finished());
     let source = state.source.read().clone();
-    tauri::async_runtime::spawn_blocking(move || preflight::check(&config, source.as_deref(), active))
-        .await
-        .map_err(|e| e.to_string())
+    tauri::async_runtime::spawn_blocking(move || {
+        preflight::check(&config, source.as_deref(), active)
+    })
+    .await
+    .map_err(|e| e.to_string())
 }
 
 // ── 配置档 ──────────────────────────────────────────────────

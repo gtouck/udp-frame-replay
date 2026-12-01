@@ -4,7 +4,7 @@ use serde::Serialize;
 use std::{
     collections::BTreeMap,
     io::ErrorKind,
-    net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket},
+    net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, UdpSocket},
     sync::{
         atomic::{AtomicBool, Ordering},
         Arc,
@@ -13,7 +13,11 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
+pub mod framing;
 pub mod history;
+mod tcp;
+use framing::Framing;
+type Log = Arc<Mutex<Option<Recording>>>;
 const SOURCES: usize = 256;
 mod recording;
 use recording::Recording;
@@ -51,6 +55,9 @@ struct Packet {
 #[serde(rename_all = "camelCase")]
 pub struct Snapshot {
     running: bool,
+    framing: Option<Framing>,
+    connections: usize,
+    decode_errors: u64,
     address: Option<SocketAddr>,
     group: Option<Ipv4Addr>,
     interface: Option<Ipv4Addr>,
@@ -70,21 +77,27 @@ pub struct Snapshot {
 }
 
 impl Snapshot {
-    fn record(&mut self, source: SocketAddr, payload: &[u8], logging: bool) -> Option<Packet> {
-        let at = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_millis() as u64;
-        self.packets += 1;
-        self.bytes += payload.len() as u64;
-        let overflow = self.sources.len() >= SOURCES && !self.sources.contains_key(&source);
-        let stats = if !overflow {
+    fn source_counts(&mut self, source: SocketAddr) -> &mut Counts {
+        if self.sources.len() < SOURCES || self.sources.contains_key(&source) {
             self.sources.entry(source).or_default()
         } else {
             &mut self.other
-        };
+        }
+    }
+    fn received(&mut self, source: SocketAddr, n: usize) {
+        self.bytes += n as u64;
+        let stats = self.source_counts(source);
+        stats.bytes += n as u64;
+        stats.last_at = now_ms();
+    }
+    fn record(&mut self, source: SocketAddr, payload: &[u8], logging: bool) -> Option<Packet> {
+        let at = now_ms();
+        self.packets += 1;
+
+        let overflow = self.sources.len() >= SOURCES && !self.sources.contains_key(&source);
+        let stats = self.source_counts(source);
         stats.packets += 1;
-        stats.bytes += payload.len() as u64;
+
         stats.last_at = at;
         if !self.preview_enabled && !logging {
             return None;
@@ -118,6 +131,7 @@ impl Receiver {
         group: Option<Ipv4Addr>,
         preview: bool,
         log_path: Option<String>,
+        framing: Option<Framing>,
     ) -> Result<(), String> {
         if self.data.lock().running {
             return Err("正在监听，请先停止当前任务".into());
@@ -133,21 +147,36 @@ impl Receiver {
         } else {
             ip
         };
-        let socket = UdpSocket::bind((bind_ip, port))
-            .map_err(|e| format!("绑定 {bind_ip}:{port} 失败：{e}"))?;
-        // 增加突发流量的缓冲空间，系统可按本机上限调整。
-        let _ = socket2::SockRef::from(&socket).set_recv_buffer_size(4 * 1024 * 1024);
-        if let (Some(addr), IpAddr::V4(interface)) = (group, ip) {
+        let input = if let Some(config) = &framing {
+            let rule = config.compile()?;
+            let listener =
+                TcpListener::bind((ip, port)).map_err(|e| format!("TCP 监听失败：{e}"))?;
+            listener.set_nonblocking(true).map_err(|e| e.to_string())?;
+            Input::Tcp(listener, rule)
+        } else {
+            let socket = UdpSocket::bind((bind_ip, port))
+                .map_err(|e| format!("绑定 {bind_ip}:{port} 失败：{e}"))?;
+            // 增加突发流量的缓冲空间，系统可按本机上限调整。
+            let _ = socket2::SockRef::from(&socket).set_recv_buffer_size(4 * 1024 * 1024);
+            if let (Some(addr), IpAddr::V4(interface)) = (group, ip) {
+                socket
+                    .join_multicast_v4(&addr, &interface)
+                    .map_err(|e| format!("加入组播 {addr} 失败：{e}"))?;
+            }
             socket
-                .join_multicast_v4(&addr, &interface)
-                .map_err(|e| format!("加入组播 {addr} 失败：{e}"))?;
+                .set_read_timeout(Some(Duration::from_millis(100)))
+                .map_err(|e| e.to_string())?;
+            Input::Udp(socket)
+        };
+        let address = match &input {
+            Input::Udp(s) => s.local_addr(),
+            Input::Tcp(s, _) => s.local_addr(),
         }
-        socket
-            .set_read_timeout(Some(Duration::from_millis(100)))
-            .map_err(|e| e.to_string())?;
+        .map_err(|e| e.to_string())?;
         let data = Arc::new(Mutex::new(Snapshot {
             running: true,
-            address: Some(socket.local_addr().map_err(|e| e.to_string())?),
+            address: Some(address),
+            framing,
             group,
             interface: match (group, ip) {
                 (Some(_), IpAddr::V4(addr)) => Some(addr),
@@ -166,8 +195,8 @@ impl Receiver {
         let stop = Arc::clone(&self.stop);
         self.worker = Some(
             thread::Builder::new()
-                .name("udp-receiver".into())
-                .spawn(move || receive(socket, shared, stop, active_log))
+                .name("network-receiver".into())
+                .spawn(move || receive(input, shared, stop, active_log))
                 .map_err(|e| e.to_string())?,
         );
         self.data = data;
@@ -189,38 +218,47 @@ impl Drop for Receiver {
     }
 }
 
+enum Input {
+    Udp(UdpSocket),
+    Tcp(TcpListener, framing::Rule),
+}
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64
+}
 fn receive(
-    socket: UdpSocket,
+    input: Input,
     data: Arc<Mutex<Snapshot>>,
     stop: Arc<AtomicBool>,
     log: Arc<Mutex<Option<Recording>>>,
 ) {
+    let mut clients = Vec::new();
     let mut buffer = [0; 65536];
     let (mut start, mut packets, mut bytes) = (Instant::now(), 0, 0);
     while !stop.load(Ordering::Acquire) {
-        match socket.recv_from(&mut buffer) {
-            Ok((n, source)) => {
-                let mut log = log.lock();
-                let mut stats = data.lock();
-                let preview = stats.preview_enabled;
-                let recording = stats.recording;
-                let packet = stats.record(source, &buffer[..n], recording);
-                drop(stats);
-                if let (Some(writer), Some(packet)) = (log.as_ref(), packet) {
-                    if !writer.send(packet, preview) {
-                        log.take();
-                    }
+        match &input {
+            Input::Tcp(listener, rule) => {
+                if let Err(e) = tcp::poll(listener, rule, &mut clients, &data, &log) {
+                    data.lock().error = Some(e.to_string());
+                    break;
                 }
             }
-            Err(e)
-                if matches!(
-                    e.kind(),
-                    ErrorKind::TimedOut | ErrorKind::WouldBlock | ErrorKind::Interrupted
-                ) => {}
-            Err(e) => {
-                data.lock().error = Some(format!("接收失败：{e}"));
-                break;
-            }
+            Input::Udp(socket) => match socket.recv_from(&mut buffer) {
+                Ok((n, source)) => {
+                    publish(&data, &log, source, &buffer[..n]);
+                }
+                Err(e)
+                    if matches!(
+                        e.kind(),
+                        ErrorKind::TimedOut | ErrorKind::WouldBlock | ErrorKind::Interrupted
+                    ) => {}
+                Err(e) => {
+                    data.lock().error = Some(format!("接收失败：{e}"));
+                    break;
+                }
+            },
         }
         let elapsed = start.elapsed().as_secs_f64();
         if elapsed >= 1.0 {
@@ -237,12 +275,30 @@ fn receive(
     let mut log = log.lock();
     log.take();
     let mut s = data.lock();
+    s.connections = 0;
     s.running = false;
     s.mbps = 0.0;
     s.pps = 0.0;
     s.other.mbps = 0.0;
     for source in s.sources.values_mut() {
         source.mbps = 0.0;
+    }
+}
+
+fn publish(data: &Mutex<Snapshot>, log: &Log, source: SocketAddr, payload: &[u8]) {
+    let mut log = log.lock();
+    let mut stats = data.lock();
+    if stats.framing.is_none() {
+        stats.received(source, payload.len());
+    }
+    let preview = stats.preview_enabled;
+    let recording = stats.recording;
+    let packet = stats.record(source, payload, recording);
+    drop(stats);
+    if let (Some(writer), Some(packet)) = (log.as_ref(), packet) {
+        if !writer.send(packet, preview) {
+            log.take();
+        }
     }
 }
 
@@ -254,13 +310,17 @@ pub fn start_receiver(
     group: Option<Ipv4Addr>,
     preview: Option<bool>,
     log_path: Option<String>,
+    framing: Option<Framing>,
 ) -> Result<(), String> {
+    if framing.is_some() && group.is_some() {
+        return Err("TCP 不支持组播".into());
+    }
     if port == 0 {
         return Err("端口须为 1 至 65535".into());
     }
     state
         .lock()
-        .start(ip, port, group, preview.unwrap_or(false), log_path)
+        .start(ip, port, group, preview.unwrap_or(false), log_path, framing)
 }
 
 #[tauri::command]
@@ -310,7 +370,7 @@ pub async fn receiver_history_page(
             source.as_deref(),
             start,
             count.clamp(1, 200),
-            byte_start.min(65536),
+            byte_start.min(framing::MAX_FRAME),
             byte_count.min(2048),
         )
     })
@@ -385,6 +445,63 @@ pub fn receiver_recording(
 mod tests {
     use super::*;
     #[test]
+    fn tcp_connections_decode_independently_and_recover_after_truncated_peer() {
+        use std::{
+            io::Write,
+            net::{Shutdown, TcpStream},
+        };
+        let mut receiver = Receiver::default();
+        let framing = Framing::Length {
+            offset: 0,
+            width: 1,
+            little: false,
+            payload: false,
+            adjustment: 0,
+        };
+        receiver
+            .start(
+                Ipv4Addr::LOCALHOST.into(),
+                0,
+                None,
+                true,
+                None,
+                Some(framing),
+            )
+            .unwrap();
+        let addr = receiver.data.lock().address.unwrap();
+        let mut a = TcpStream::connect(addr).unwrap();
+        let mut b = TcpStream::connect(addr).unwrap();
+        a.write_all(&[3, 0xaa]).unwrap();
+        b.write_all(&[2, 0xcc, 2, 0xdd, 3]).unwrap();
+        b.shutdown(Shutdown::Write).unwrap();
+        a.write_all(&[0xbb]).unwrap();
+        a.shutdown(Shutdown::Write).unwrap();
+        let mut invalid = TcpStream::connect(addr).unwrap();
+        invalid.write_all(&[0]).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while Instant::now() < deadline {
+            let s = receiver.data.lock();
+            if s.decode_errors == 2 && s.packets == 3 {
+                break;
+            }
+            drop(s);
+            thread::sleep(Duration::from_millis(3));
+        }
+        receiver.stop();
+        let s = receiver.data.lock();
+        assert_eq!((s.packets, s.bytes, s.decode_errors), (3, 9, 2));
+        assert_eq!(s.sources[&a.local_addr().unwrap()].packets, 1);
+        assert_eq!(s.sources[&b.local_addr().unwrap()].packets, 2);
+        drop(s);
+        let view = receiver.history.lock().view();
+        let frames = (1..=3)
+            .map(|id| view.packet(id).unwrap())
+            .collect::<Vec<_>>();
+        for frame in [vec![3, 0xaa, 0xbb], vec![2, 0xcc], vec![2, 0xdd]] {
+            assert!(frames.contains(&frame))
+        }
+    }
+    #[test]
     fn full_log_appends_and_flushes_even_without_preview() {
         let path = std::env::temp_dir().join(format!(
             "udp-log-{}-{}.log",
@@ -397,8 +514,15 @@ mod tests {
         std::fs::write(&path, "previous\n").unwrap();
         let mut r = Receiver::default();
         let ip = IpAddr::V4(Ipv4Addr::LOCALHOST);
-        r.start(ip, 0, None, false, Some(path.to_str().unwrap().into()))
-            .unwrap();
+        r.start(
+            ip,
+            0,
+            None,
+            false,
+            Some(path.to_str().unwrap().into()),
+            None,
+        )
+        .unwrap();
         let target = r.data.lock().address.unwrap();
         let a = UdpSocket::bind((ip, 0)).unwrap();
         let b = UdpSocket::bind((ip, 0)).unwrap();
@@ -431,7 +555,7 @@ mod tests {
     fn loopback_counts_empty_and_large_datagrams_and_retains_stopped_result() {
         let mut receiver = Receiver::default();
         let ip = IpAddr::V4(Ipv4Addr::LOCALHOST);
-        receiver.start(ip, 0, None, true, None).unwrap();
+        receiver.start(ip, 0, None, true, None, None).unwrap();
         let address = receiver.data.lock().address.unwrap();
         let tx = UdpSocket::bind((ip, 0)).unwrap();
         for payload in [&[][..], &[7; 4096][..]] {
@@ -452,11 +576,11 @@ mod tests {
         assert!(!s.running);
         drop(s);
         assert!(receiver
-            .start(ip, tx.local_addr().unwrap().port(), None, false, None)
+            .start(ip, tx.local_addr().unwrap().port(), None, false, None, None)
             .is_err());
         assert_eq!(receiver.data.lock().packets, 2);
         receiver
-            .start(ip, address.port(), None, false, None)
+            .start(ip, address.port(), None, false, None, None)
             .unwrap();
         assert_eq!(receiver.data.lock().packets, 0);
     }

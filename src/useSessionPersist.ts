@@ -20,12 +20,12 @@ export function useSessionPersist() {
     const flush = () => {
       clearTimeout(timer);
       const state = useStore.getState();
-      persistConfig(configOf(state), state.inactiveTarget);
+      persistConfig(configOf(state), state.savedTargets);
     };
 
     const unsubscribe = useStore.subscribe((state, prev) => {
       if (state.parse === prev.parse && state.filter === prev.filter && state.mutate === prev.mutate &&
-          state.target === prev.target && state.inactiveTarget === prev.inactiveTarget && state.pacing === prev.pacing) return;
+          state.target === prev.target && state.savedTargets === prev.savedTargets && state.pacing === prev.pacing) return;
       clearTimeout(timer);
       timer = setTimeout(flush, DEBOUNCE_MS);
     });

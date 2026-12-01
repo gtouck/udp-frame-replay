@@ -27,12 +27,13 @@ export default function TargetSection() {
         options={[
           { value: "unicast", label: "单播" },
           { value: "multicast", label: "组播" },
+          { value: "tcp", label: "TCP" },
         ]}
       />
 
       {/* 目标地址和端口一行，本机地址和端口一行 —— 上下对着看 */}
       <FieldPair split="addr">
-        {target.mode === "unicast" ? (
+        {target.mode !== "multicast" ? (
           <TextField
             id="pf-target-host"
             label="目标 IP"

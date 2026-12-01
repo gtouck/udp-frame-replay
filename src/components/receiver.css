@@ -86,3 +86,10 @@
 .rx-history-scroll .screen-empty { margin:0; }
 .rx-scroll .screen-empty { margin:0; height:auto; min-height:48px; }
 .rx-history-meta span:first-child, .rx-history-meta span:nth-child(4) { font-variant-numeric:tabular-nums; }
+
+.rx-controls .rx-protocol { width:76px; }
+.rx-frame-config { flex-basis:100%; }
+.rx-framing { display:flex; flex-wrap:wrap; align-items:end; gap:8px; }
+.rx-framing .input, .rx-framing .select { width:100px; }
+.rx-framing label:has(option[value="payload"]) select { width:145px; }
+.rx-framing small { color:var(--ink-dim); }
