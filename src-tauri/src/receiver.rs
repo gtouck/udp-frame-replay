@@ -21,6 +21,8 @@ type Log = Arc<Mutex<Option<Recording>>>;
 const SOURCES: usize = 256;
 mod preview;
 mod recording;
+#[cfg(test)]
+mod throughput_probe;
 use recording::Recording;
 
 #[derive(Clone, Default, Serialize)]
@@ -242,6 +244,45 @@ fn now_ms() -> u64 {
         .unwrap_or_default()
         .as_millis() as u64
 }
+
+// Windows 上高速回环逐包唤醒等待线程会拖慢发端。确认持续有流量后，
+// 短暂留出入队时间，再连续读到 WouldBlock；稀疏流量仍然阻塞等待。
+#[cfg(windows)]
+struct UdpBurst {
+    window: Instant,
+    packets: usize,
+    draining: bool,
+}
+
+#[cfg(windows)]
+impl UdpBurst {
+    fn received(&mut self, socket: &UdpSocket) -> std::io::Result<()> {
+        if self.draining {
+            return Ok(());
+        }
+        self.packets += 1;
+        if self.packets == 64 {
+            if self.window.elapsed() <= Duration::from_millis(2) {
+                socket.set_nonblocking(true)?;
+                self.draining = true;
+                thread::sleep(Duration::from_micros(500));
+            }
+            self.packets = 0;
+            self.window = Instant::now();
+        }
+        Ok(())
+    }
+
+    fn empty(&mut self, socket: &UdpSocket) -> std::io::Result<()> {
+        if self.draining {
+            socket.set_nonblocking(false)?;
+            self.draining = false;
+        }
+        self.packets = 0;
+        self.window = Instant::now();
+        Ok(())
+    }
+}
 fn receive(
     input: Input,
     data: Arc<Mutex<Snapshot>>,
@@ -250,6 +291,12 @@ fn receive(
     mut clients: Vec<tcp::Client>,
 ) {
     let mut buffer = [0; 65536];
+    #[cfg(windows)]
+    let mut burst = UdpBurst {
+        window: Instant::now(),
+        packets: 0,
+        draining: false,
+    };
     let (mut start, mut packets, mut bytes) = (Instant::now(), 0, 0);
     while !stop.load(Ordering::Acquire) {
         match &input {
@@ -265,12 +312,26 @@ fn receive(
             Input::Udp(socket) => match socket.recv_from(&mut buffer) {
                 Ok((n, source)) => {
                     publish(&data, &log, source, &buffer[..n]);
+                    #[cfg(windows)]
+                    if let Err(e) = burst.received(socket) {
+                        data.lock().error = Some(format!("切换接收模式失败：{e}"));
+                        break;
+                    }
                 }
                 Err(e)
                     if matches!(
                         e.kind(),
                         ErrorKind::TimedOut | ErrorKind::WouldBlock | ErrorKind::Interrupted
-                    ) => {}
+                    ) =>
+                {
+                    #[cfg(windows)]
+                    if e.kind() != ErrorKind::Interrupted {
+                        if let Err(e) = burst.empty(socket) {
+                            data.lock().error = Some(format!("恢复阻塞接收失败：{e}"));
+                            break;
+                        }
+                    }
+                }
                 Err(e) => {
                     data.lock().error = Some(format!("接收失败：{e}"));
                     break;
