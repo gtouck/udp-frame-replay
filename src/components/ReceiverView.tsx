@@ -141,7 +141,7 @@ export default function ReceiverView({ visible }: { visible: boolean }) {
       </fieldset>
       <button className="btn" data-primary={!running} data-danger={running} disabled={busy || !snapshot} onClick={toggle}>{running ? "停止监听" : "开始监听"}</button>
       <label className="rx-check"><input type="checkbox" disabled={busy} checked={preview} onChange={e => void changeCapture("preview", e.target.checked)} />实时预览</label>
-      <label className="rx-check"><input type="checkbox" disabled={busy} checked={!!logPath} onChange={e => void changeCapture("log", e.target.checked)} />录制 .log</label>
+      <label className="rx-check"><input type="checkbox" disabled={busy} checked={!!logPath} onChange={e => void changeCapture("log", e.target.checked)} />保存文件</label>
       {(logPath || snapshot?.logPath) && <div className="rx-logpath" title={logPath || snapshot?.logPath || ""}>
         {snapshot?.recording ? "正在录制" : logPath && !running ? "录制文件" : "上次录制"} · {logPath || snapshot?.logPath}
         {snapshot?.logPath && ` · 已写入 ${formatCount(snapshot.logged)} 包`}</div>}
