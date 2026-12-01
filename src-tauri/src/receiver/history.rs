@@ -1,7 +1,7 @@
 //! 每段使用独立的磁盘索引。临时段保存原始载荷，录制段只保存日志中的 HEX 偏移。
 use super::Packet;
 use parking_lot::Mutex;
-use rusqlite::{params, Connection, ErrorCode, OpenFlags};
+use rusqlite::{params, Connection, OpenFlags};
 use serde::Serialize;
 use std::{
     collections::VecDeque,
@@ -18,6 +18,12 @@ type Result<T> = std::result::Result<T, String>;
 static SERIAL: AtomicU64 = AtomicU64::new(0);
 const TEMP_LIMIT: usize = 64 * 1024 * 1024;
 const SEGMENT_PAGES: usize = 1024;
+
+pub(super) struct Entry {
+    pub packet: Packet,
+    pub log: Option<Arc<PathBuf>>,
+    pub pos: u64,
+}
 
 struct Segment {
     db: PathBuf,
@@ -53,64 +59,56 @@ impl History {
         conn.execute_batch("PRAGMA page_size=4096; PRAGMA journal_mode=MEMORY; PRAGMA synchronous=OFF;
         CREATE TABLE packet (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, source TEXT NOT NULL, length INTEGER NOT NULL, pos INTEGER NOT NULL, data BLOB, overflow INTEGER);
         CREATE INDEX by_source ON packet(source,id);").map_err(err)?;
-        if log.is_none() {
-            conn.pragma_update(None, "max_page_count", SEGMENT_PAGES)
-                .map_err(err)?;
-        }
         self.segments.push_back(segment);
         self.writer = Some(conn);
         self.current_size = 0;
         Ok(())
     }
-    pub fn insert(&mut self, p: &Packet, log: Option<&PathBuf>, pos: u64) -> Result<()> {
-        if self.segments.back().map_or(true, |s| s.log.as_ref() != log) {
-            self.rotate(log)?;
-        }
-        loop {
-            let conn = self.writer.as_ref().unwrap();
-            let size = || conn.query_row("PRAGMA page_count", [], |r| r.get::<_, usize>(0));
-            let before = size().map_err(err)?;
-            let payload = if log.is_none() {
-                Some(p.payload.as_ref())
-            } else {
-                None
-            };
-            match conn.execute(
-                "INSERT INTO packet VALUES(?,?,?,?,?,?,?)",
-                params![
-                    p.id,
-                    p.at,
-                    p.source.to_string(),
-                    p.length,
-                    pos,
-                    payload,
-                    p.overflow
-                ],
-            ) {
-                Ok(_) => {
-                    if log.is_none() {
-                        let after = size().map_err(err)?;
-                        // 新段的表和索引页也计入临时容量。
-                        self.temp_size += after * 4096 - self.current_size;
-                        self.current_size = after * 4096;
-                        while self.temp_size > TEMP_LIMIT {
-                            let i = self.segments.iter().position(|s| s.log.is_none()).unwrap();
-                            let old = self.segments.remove(i).unwrap();
-                            self.temp_size -= old.db.metadata().map_err(err)?.len() as usize;
-                        }
-                    }
-                    return Ok(());
+    pub fn insert_batch(&mut self, entries: &[Entry]) -> Result<()> {
+        for group in entries.chunk_by(|a, b| a.log == b.log) {
+            let log = group[0].log.as_deref();
+            if self.segments.back().map_or(true, |s| s.log.as_ref() != log)
+                || (log.is_none() && self.current_size >= SEGMENT_PAGES * 4096)
+            {
+                self.rotate(log)?;
+            }
+            let conn = self.writer.as_mut().unwrap();
+            let tx = conn.transaction().map_err(err)?;
+            {
+                let mut stmt = tx
+                    .prepare_cached("INSERT INTO packet VALUES(?,?,?,?,?,?,?)")
+                    .map_err(err)?;
+                for entry in group {
+                    let p = &entry.packet;
+                    let payload = log.is_none().then_some(p.payload.as_ref());
+                    stmt.execute(params![
+                        p.id,
+                        p.at,
+                        p.source.to_string(),
+                        p.length,
+                        entry.pos,
+                        payload,
+                        p.overflow
+                    ])
+                    .map_err(err)?;
                 }
-                Err(e)
-                    if log.is_none()
-                        && e.sqlite_error_code() == Some(ErrorCode::DiskFull)
-                        && before + p.length.div_ceil(4096) + 32 >= SEGMENT_PAGES =>
-                {
-                    self.rotate(log)?
+            }
+            tx.commit().map_err(err)?;
+            if log.is_none() {
+                let pages: usize = conn
+                    .query_row("PRAGMA page_count", [], |r| r.get(0))
+                    .map_err(err)?;
+                let size = pages * 4096;
+                self.temp_size += size - self.current_size;
+                self.current_size = size;
+                while self.temp_size > TEMP_LIMIT {
+                    let i = self.segments.iter().position(|s| s.log.is_none()).unwrap();
+                    let old = self.segments.remove(i).unwrap();
+                    self.temp_size -= old.db.metadata().map_err(err)?.len() as usize;
                 }
-                Err(e) => return Err(err(e)),
             }
         }
+        Ok(())
     }
     pub fn view(&self) -> View {
         View(self.segments.iter().cloned().collect())
@@ -123,16 +121,16 @@ fn err(e: impl std::fmt::Display) -> String {
 #[derive(Serialize)]
 pub struct Row {
     pub id: u64,
-    at: u64,
+    pub(super) at: u64,
     source: String,
     length: usize,
     bytes: Vec<u8>,
 }
 #[derive(Serialize)]
 pub struct Page {
-    total: usize,
+    pub(super) total: usize,
     start: usize,
-    rows: Vec<Row>,
+    pub(super) rows: Vec<Row>,
 }
 #[derive(Serialize)]
 pub struct Hit {
@@ -337,6 +335,9 @@ impl View {
                         )
                     };
                     if let Some(offset) = offset {
+                        // 先释放扫描游标，再用独立连接计算行号，避免与等待提交的写事务互锁。
+                        drop(rows);
+                        drop(stmt);
                         let mut index = 0;
                         for seg in &self.0 {
                             let db = read_db(seg)?;
@@ -393,8 +394,12 @@ mod tests {
     fn temporary_segments_evict_only_old_packets() {
         let mut h = History::default();
         for id in 1..=1100 {
-            h.insert(&packet(id, vec![id as u8; 65507]), None, 0)
-                .unwrap();
+            h.insert_batch(&[Entry {
+                packet: packet(id, vec![id as u8; 65507]),
+                log: None,
+                pos: 0,
+            }])
+            .unwrap();
         }
         assert!(h.temp_size <= TEMP_LIMIT);
         let view = h.view();
@@ -415,22 +420,28 @@ mod tests {
         let state = Arc::new(Mutex::new(Snapshot::default()));
         let log = std::env::temp_dir().join(format!("udp-history-test-{}.log", std::process::id()));
         fs::write(&log, b"previous\n").unwrap();
+        let preview = super::super::preview::Preview::open(h.clone(), state.clone()).unwrap();
         {
-            let w = Recording::open(None, state.clone(), h.clone()).unwrap();
+            let w = Recording::open(None, state.clone(), preview.clone()).unwrap();
             for id in 1..=90 {
                 assert!(w.send(packet(id, vec![id as u8]), true));
             }
         }
         {
-            let w = Recording::open(Some(log.to_string_lossy().into()), state.clone(), h.clone())
-                .unwrap();
+            let w = Recording::open(
+                Some(log.to_string_lossy().into()),
+                state.clone(),
+                preview.clone(),
+            )
+            .unwrap();
             assert!(w.send(packet(91, vec![0xCA, 0xFE]), true));
             assert!(w.send(packet(92, vec![]), false));
         }
         {
-            let w = Recording::open(None, state, h.clone()).unwrap();
+            let w = Recording::open(None, state, preview.clone()).unwrap();
             assert!(w.send(packet(93, vec![0xCA, 0xFE, 0xAA]), true));
         }
+        drop(preview);
         let view = h.lock().view();
         assert_eq!(view.packet(1).unwrap(), vec![1]);
         assert_eq!(view.packet(91).unwrap(), vec![0xCA, 0xFE]);

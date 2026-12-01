@@ -19,6 +19,7 @@ mod tcp;
 use framing::Framing;
 type Log = Arc<Mutex<Option<Recording>>>;
 const SOURCES: usize = 256;
+mod preview;
 mod recording;
 use recording::Recording;
 
@@ -70,6 +71,7 @@ pub struct Snapshot {
     sources: BTreeMap<SocketAddr, Counts>,
     other: Counts,
     preview_enabled: bool,
+    preview_skipped: u64,
     log_path: Option<String>,
     recording: bool,
     logged: u64,
@@ -199,7 +201,8 @@ impl Receiver {
         }));
         let shared = Arc::clone(&data);
         let history = history::Shared::default();
-        let writer = Some(Recording::open(log_path, data.clone(), history.clone())?);
+        let preview_sink = preview::Preview::open(history.clone(), data.clone())?;
+        let writer = Some(Recording::open(log_path, data.clone(), preview_sink)?);
         let log = Arc::new(Mutex::new(writer));
         let active_log = Arc::clone(&log);
         self.stop.store(false, Ordering::Release);
@@ -474,17 +477,18 @@ pub fn receiver_recording(
     if !r.data.lock().running {
         return Err("监听已停止".into());
     }
+    let preview = log.as_ref().ok_or("接收写入线程已停止")?.preview.clone();
     if let Some(path) = path {
         if r.data.lock().recording {
             return Err("正在录制".into());
         }
-        let writer = Recording::open(Some(path), r.data.clone(), r.history.clone())?;
+        let writer = Recording::open(Some(path), r.data.clone(), preview)?;
         log.take();
         *log = Some(writer);
         r.data.lock().recording = true;
     } else {
         log.take();
-        *log = Some(Recording::open(None, r.data.clone(), r.history.clone())?);
+        *log = Some(Recording::open(None, r.data.clone(), preview)?);
     }
     Ok(())
 }
@@ -492,6 +496,179 @@ pub fn receiver_recording(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn stalled_preview_does_not_hold_up_reception_or_formal_recording() {
+        let mut r = Receiver::default();
+        let path = std::env::temp_dir().join(format!(
+            "preview-pressure-{}-{}.log",
+            std::process::id(),
+            now_ms()
+        ));
+        r.start(
+            Ipv4Addr::LOCALHOST.into(),
+            0,
+            None,
+            true,
+            Some(path.to_string_lossy().into()),
+            None,
+            None,
+        )
+        .unwrap();
+        let history = r.history.lock();
+        let target = r.data.lock().address.unwrap();
+        let tx = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        for _ in 0..40 {
+            for _ in 0..250 {
+                tx.send_to(&[1; 40], target).unwrap();
+            }
+            thread::sleep(Duration::from_millis(2));
+        }
+        let deadline = Instant::now() + Duration::from_secs(4);
+        while r.data.lock().logged < 10000 && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(5));
+        }
+        let counts = r.data.lock().clone();
+        drop(history);
+        r.stop();
+        assert_eq!((counts.packets, counts.logged), (10000, 10000));
+        let skipped = r.data.lock().preview_skipped;
+        assert!(skipped > 0);
+        assert_eq!(
+            r.history
+                .lock()
+                .view()
+                .page(None, -1, 1, 0, 1)
+                .unwrap()
+                .total as u64
+                + skipped,
+            10000
+        );
+        std::fs::remove_file(path).unwrap();
+    }
+    /// 64 字节载荷，目标 80 Mbps；发送期间交替读取最新页、历史页，并查找 HEX。
+    #[test]
+    #[ignore = "本机 UDP 小包持续吞吐测试"]
+    fn preview_64byte_loopback() {
+        const COUNT: u64 = 1_562_500;
+        let ip = IpAddr::V4(Ipv4Addr::LOCALHOST);
+        for preview in [false, true] {
+            let mut r = Receiver::default();
+            r.start(ip, 0, None, preview, None, None, None).unwrap();
+            let target = r.data.lock().address.unwrap();
+            let history = r.history.clone();
+            let done = Arc::new(AtomicBool::new(false));
+            let finished = done.clone();
+            let reader = preview.then(|| {
+                thread::spawn(move || {
+                    let mut age = Vec::new();
+                    while !finished.load(Ordering::Acquire) {
+                        thread::sleep(Duration::from_millis(250));
+                        let view = history.lock().view();
+                        let latest = view.page(None, -1, 32, 0, 64).unwrap();
+                        if let Some(last) = latest.rows.last() {
+                            age.push(now_ms().saturating_sub(last.at));
+                            view.page(None, (latest.total / 2) as i64, 32, 0, 64)
+                                .unwrap();
+                            view.find(None, None, &[0xcc, 0xdd], last.id, true).unwrap();
+                        }
+                    }
+                    age.sort_unstable();
+                    eprintln!(
+                        "refreshes={} latest_age_ms_p50={} p95={}",
+                        age.len(),
+                        age[age.len() / 2],
+                        age[age.len() * 95 / 100]
+                    );
+                })
+            });
+            let start = Instant::now();
+            thread::scope(|scope| {
+                for lane in 0..4 {
+                    scope.spawn(move || {
+                        let tx = UdpSocket::bind((ip, 0)).unwrap();
+                        let mut packet = [7; 64];
+                        for i in (lane..COUNT).step_by(4) {
+                            if i / 4 % 32 == 0 {
+                                while start.elapsed().as_nanos() < u128::from(i) * 6400 {
+                                    std::hint::spin_loop();
+                                }
+                            }
+                            packet[..2].copy_from_slice(if i % 256 == 0 {
+                                &[0xcc, 0xdd]
+                            } else {
+                                &[7, 7]
+                            });
+                            tx.send_to(&packet, target).unwrap();
+                        }
+                    });
+                }
+            });
+            let elapsed = start.elapsed().as_secs_f64();
+            done.store(true, Ordering::Release);
+            if let Some(reader) = reader {
+                reader.join().unwrap();
+            }
+            let deadline = Instant::now() + Duration::from_secs(2);
+            while r.data.lock().packets < COUNT && Instant::now() < deadline {
+                thread::sleep(Duration::from_millis(10));
+            }
+            r.stop();
+            let s = r.data.lock();
+            let history = r.history.lock().view().page(None, -1, 1, 0, 1).unwrap();
+            eprintln!("preview={preview} seconds={elapsed:.3} tx={COUNT} tx_mbps={:.3} rx={} bytes={} preview_skipped={} retained={} error={:?}", COUNT as f64*512.0/elapsed/1e6, s.packets,s.bytes,s.preview_skipped,history.total,s.error);
+            assert_eq!(s.bytes, s.packets * 64);
+        }
+    }
+    /// 10 MB/s 载荷，包长 400 字节，每毫秒发 25 包。
+    #[test]
+    #[ignore = "本机 UDP 吞吐对照测试"]
+    fn preview_80mbps_loopback() {
+        let ip = IpAddr::V4(Ipv4Addr::LOCALHOST);
+        for preview in [false, true] {
+            let mut r = Receiver::default();
+            r.start(ip, 0, None, preview, None, None, None).unwrap();
+            let addr = r.data.lock().address.unwrap();
+            let tx = UdpSocket::bind((ip, 0)).unwrap();
+            let history = r.history.clone();
+            let reader = preview.then(|| {
+                thread::spawn(move || {
+                    for _ in 0..8 {
+                        thread::sleep(Duration::from_millis(250));
+                        let view = history.lock().view();
+                        view.page(None, -1, 32, 0, 64).unwrap();
+                    }
+                })
+            });
+            let start = Instant::now();
+            for tick in 0..2000 {
+                while start.elapsed() < Duration::from_millis(tick) {
+                    std::hint::spin_loop();
+                }
+                for _ in 0..25 {
+                    tx.send_to(&[7; 400], addr).unwrap();
+                }
+            }
+            let elapsed = start.elapsed();
+            if let Some(reader) = reader {
+                reader.join().unwrap();
+            }
+            let deadline = Instant::now() + Duration::from_secs(2);
+            while r.data.lock().packets < 50000 && Instant::now() < deadline {
+                thread::sleep(Duration::from_millis(5));
+            }
+            r.stop();
+            let s = r.data.lock();
+            let visible = r.history.lock().view().page(None, -1, 1, 0, 1).unwrap();
+            eprintln!(
+                "preview={preview} tx=50000 tx_mbps={:.2} rx={} history={}",
+                160.0 / elapsed.as_secs_f64(),
+                s.packets,
+                visible.total
+            );
+            assert_eq!(s.packets, 50000);
+            assert_eq!(visible.total, if preview { 50000 } else { 0 });
+        }
+    }
     #[test]
     fn tcp_connections_decode_independently_and_recover_after_truncated_peer() {
         use std::{
