@@ -649,12 +649,19 @@ body {
   gap: 6px;
 }
 
-/* 地址 + 端口：两行的标签和输入框上下对齐，端口只要够填 5 位数 */
+/* 端口标签按文字占宽，输入框单独留足五位数字和步进按钮；窄栏自动换行。 */
 .field-pair[data-split="addr"] {
-  grid-template-columns: 1fr 96px;
+  display: flex;
+  flex-wrap: wrap;
 }
 .field-pair[data-split="addr"] .field:first-child {
-  grid-template-columns: 48px 1fr;
+  flex: 1 1 175px;
+  min-width: 0;
+  grid-template-columns: 48px minmax(0, 1fr);
+}
+.field-pair[data-split="addr"] .field:last-child {
+  flex: none;
+  grid-template-columns: max-content 78px;
 }
 
 .field-label {
@@ -696,6 +703,86 @@ body {
 .select {
   font-family: var(--font-ui);
   cursor: pointer;
+}
+
+/* 使用 WebView 的顶层选择菜单，侧栏的滚动容器不会裁掉展开项。 */
+.select option {
+  font-family: var(--font-ui);
+  color: var(--ink);
+  background-color: var(--screen);
+}
+
+@supports (appearance: base-select) and selector(::picker(select)) {
+  .select, .select::picker(select) { appearance: base-select; }
+  .select { align-items: center; line-height: 1.2; gap: 4px; }
+  .select::picker-icon {
+    content: "";
+    width: 6px;
+    height: 6px;
+    flex: none;
+    margin-inline: 3px;
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    transform: translateY(-1px) rotate(45deg);
+  }
+  .select:open::picker-icon { transform: translateY(2px) rotate(225deg); }
+  .select:focus-visible { outline: 2px solid var(--sig-compute); outline-offset: 1px; }
+  .select::picker(select) {
+    margin-block: 3px;
+    min-inline-size: anchor-size(width);
+    max-inline-size: calc(100vw - 12px);
+    max-block-size: min(320px, 65vh);
+    overflow: auto;
+    padding: 3px;
+    border: 1px solid var(--seam-lit);
+    border-radius: var(--r);
+    background: var(--screen);
+    color: var(--ink);
+    box-shadow: 0 3px 10px var(--screen-inset);
+    scrollbar-width: thin;
+  }
+  .select option {
+    gap: 6px;
+    padding: 5px 8px;
+    border-radius: var(--r);
+    background: transparent;
+    font: 400 12px/1.4 var(--font-ui);
+    white-space: normal;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+  .select option::checkmark { color: currentColor; }
+  .select option:checked { background: var(--current-bg); color: var(--ink-bright); }
+  .select option:is(:hover, :focus-visible) { background: var(--button-hover); }
+  .select option:focus-visible { outline: 1px solid var(--sig-compute); outline-offset: -1px; }
+  .select option:disabled { color: var(--ink-faint); cursor: default; }
+
+  :root[data-theme="win98"] .select::picker(select) {
+    padding: 1px;
+    border-color: #000;
+    box-shadow: 2px 2px #4448;
+  }
+  :root[data-theme="win98"] .select option:is(:checked, :hover, :focus-visible) {
+    background: #000080;
+    color: white;
+  }
+  :root[data-theme="scope"] .select::picker(select) { box-shadow: var(--scope-edge); }
+  :root[data-theme="scope"] .select option:checked { color: var(--sig-live); }
+  :root[data-theme="ledger"] .select::picker(select) { border-top: 2px solid var(--ink); }
+  :root[data-theme="ledger"] .select option + option { border-top: 1px solid var(--row-divider); }
+  :root[data-theme="proof"] .select option:checked { box-shadow: inset 3px 0 var(--sig-compute); }
+  :root[data-theme="glass"] .select::picker(select) {
+    padding: 4px;
+    border-radius: 12px;
+    background: var(--glass-material);
+    box-shadow: var(--glass-rim), 0 8px 24px #0002;
+  }
+  @media not (prefers-reduced-transparency: reduce) {
+    :root[data-theme="glass"] .select::picker(select) {
+      background: color-mix(in srgb, var(--glass-material) 82%, transparent);
+      backdrop-filter: blur(16px) saturate(115%);
+    }
+  }
 }
 
 .input[type="number"] {
