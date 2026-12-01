@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { preflightCheck } from "./api";
 import { useStore } from "./store";
 
@@ -19,9 +19,19 @@ export function usePreflight() {
   const pacing = useStore((s) => s.pacing);
   const file = useStore((s) => s.file);
   const setProblems = useStore((s) => s.setProblems);
+  const previousMode = useRef(target.mode);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     let alive = true;
+    const switched = previousMode.current !== target.mode;
+    previousMode.current = target.mode;
+    if (switched) {
+      // 模式改变后，在绘制前撤下旧目标的问题，其余分组的提示仍然有效。
+      const { problems } = useStore.getState();
+      if (problems.some(p => p.location.section === "target")) {
+        setProblems(problems.filter(p => p.location.section !== "target"));
+      }
+    }
     const id = setTimeout(() => {
       preflightCheck({ parse, filter, mutate, target, pacing })
         .then((p) => {
@@ -30,7 +40,7 @@ export function usePreflight() {
         .catch(() => {
           /* 应用退出途中可能失败，忽略 */
         });
-    }, DEBOUNCE_MS);
+    }, switched ? 0 : DEBOUNCE_MS);
 
     return () => {
       alive = false;
