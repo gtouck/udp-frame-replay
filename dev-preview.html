@@ -64,7 +64,7 @@
         if (!run) return null;
         const secs = (Date.now() - run.startedAt) / 1000;
         if (run.state === "running") {
-          run.sent = Math.min(9_999_999, Math.floor(secs * 12847));
+          run.sent = Math.min(9_999_999, Math.floor(secs * (run.targetKbps ? run.targetKbps * 1000 / 64 : 12847)));
         }
         const jitter = [];
         for (let i = 0; i < 200; i++) {
@@ -94,6 +94,7 @@
           recentIntervals: jitter,
           targetDesc: run.desc,
           intervalUs: run.intervalUs,
+          targetKbps: run.targetKbps,
         };
       }
 
@@ -198,6 +199,7 @@
                 sent: 0,
                 startedAt: Date.now(),
                 intervalUs: c.pacing.intervalUs || 78,
+                targetKbps: c.pacing.mode === "bandwidth" ? c.pacing.targetKbps : null,
                 spans: (c.mutate?.rules ?? []).some((r) => r.enabled),
                 desc:
                   t.mode === "tcpServer" ? `TCP 服务端 · ${t.bindAddr || "0.0.0.0"}:${t.port}` : t.mode !== "multicast"
@@ -208,7 +210,7 @@
               addLog("info", "本地端口 0.0.0.0:54233");
               addLog(
                 "info",
-                `行范围 ${c.pacing.startLine} ~ ${c.pacing.endLine || FILE.lineCount}，间隔 ${c.pacing.intervalUs}μs`,
+                `行范围 ${c.pacing.startLine} ~ ${c.pacing.endLine || FILE.lineCount}，${run.targetKbps ? "目标带宽 " + run.targetKbps / 1000 + " Mbps" : "间隔 " + c.pacing.intervalUs + "μs"}`,
               );
               addLog(
                 "warn",
@@ -292,7 +294,9 @@
             case "preflight_check": {
               const c = args.config;
               const out = [];
-              if (c.pacing.intervalUs === 0)
+              if (c.pacing.mode === "bandwidth" && !c.pacing.targetKbps)
+                out.push({severity:"error", area:"节奏控制", location:{section:"pacing", field:"targetKbps", ruleIndex:null}, message:"目标带宽至少为 0.001 Mbps"});
+              if (c.pacing.mode !== "bandwidth" && c.pacing.intervalUs === 0)
                 out.push({
                   severity: "warn",
                   area: "节奏控制",

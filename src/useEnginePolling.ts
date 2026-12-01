@@ -65,11 +65,11 @@ export function useEnginePolling() {
   const tick = useRef(0);
   const lastSeq = useRef(0);
   /** 速率窗口的起点。null 表示还没开始计（未运行，或刚从暂停恢复） */
-  const rateAnchor = useRef<{ at: number; frames: number } | null>(null);
+  const rateAnchor = useRef<{ at: number; frames: number; bytes: number } | null>(null);
   /** 本轮任务是否已经给出过读数 —— 决定用短窗口还是正常窗口 */
   const rateSettled = useRef(false);
   /** 最近一次观察到帧数变化的时刻。窗口的收尾对齐到它，理由见 updateRate。 */
-  const rateLastChange = useRef<{ at: number; frames: number } | null>(null);
+  const rateLastChange = useRef<{ at: number; frames: number; bytes: number } | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -117,12 +117,12 @@ export function useEnginePolling() {
       const now = performance.now();
 
       if (rateLastChange.current?.frames !== snap.sentFrames) {
-        rateLastChange.current = { at: now, frames: snap.sentFrames };
+        rateLastChange.current = { at: now, frames: snap.sentFrames, bytes: snap.sentBytes };
       }
 
       const anchor = rateAnchor.current;
       if (!anchor) {
-        rateAnchor.current = { at: now, frames: snap.sentFrames };
+        rateAnchor.current = { at: now, frames: snap.sentFrames, bytes: snap.sentBytes };
         return;
       }
 
@@ -146,7 +146,7 @@ export function useEnginePolling() {
       const change = rateLastChange.current;
       if (frames <= 0 || !change || change.at <= anchor.at) {
         setRate(0);
-        rateAnchor.current = { at: now, frames: snap.sentFrames };
+        rateAnchor.current = { at: now, frames: snap.sentFrames, bytes: snap.sentBytes };
         return;
       }
 
@@ -156,7 +156,8 @@ export function useEnginePolling() {
       // 5 秒窗口里时而 2 帧时而 3 帧，读数在 0.4 和 0.6 之间来回跳。两端都落在
       // 帧到达的时刻上，窗口就总是跨整数帧，这项误差直接消失 —— 剩下的只有
       // 轮询本身 50ms 的观测精度。
-      setRate((frames * 1000) / (change.at - anchor.at));
+      const elapsedMs = change.at - anchor.at;
+      setRate(frames * 1000 / elapsedMs, Math.max(0, change.bytes - anchor.bytes) * 8 / (elapsedMs * 1000));
       rateAnchor.current = change;
     };
 

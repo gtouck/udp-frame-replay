@@ -56,6 +56,8 @@ const JITTER_CAP: usize = 4096;
 
 #[derive(Debug, Error)]
 pub enum EngineError {
+    #[error("目标带宽至少为 0.001 Mbps")]
+    InvalidBandwidth,
     #[error("尚未打开文件")]
     NoFile,
 
@@ -176,6 +178,7 @@ pub struct Shared {
     pub target_desc: String,
     pub waiting_for_client: AtomicBool,
     pub interval_us: u64,
+    pub target_kbps: Option<u32>,
 }
 
 impl Shared {
@@ -258,6 +261,7 @@ pub struct EngineSnapshot {
     pub waiting_for_client: bool,
     pub target_desc: String,
     pub interval_us: u64,
+    pub target_kbps: Option<u32>,
 }
 
 pub struct Engine {
@@ -306,6 +310,11 @@ impl Engine {
         let filter = CompiledFilter::compile(&cfg.filter, &cfg.parse.prefix)?;
         let mutations = CompiledMutations::compile(&cfg.mutate, &cfg.parse.prefix)?;
 
+        let target_kbps = (cfg.pacing.mode == crate::config::PacingMode::Bandwidth)
+            .then_some(cfg.pacing.target_kbps);
+        if target_kbps == Some(0) {
+            return Err(EngineError::InvalidBandwidth);
+        }
         let channel = match prepared {
             Some(c) => c,
             None => Channel::open(&cfg.target)?,
@@ -316,9 +325,12 @@ impl Engine {
         if let Some(local) = channel.local_addr() {
             log.info(format!("本地端口 {local}"));
         }
+        let tempo = match target_kbps {
+            Some(kbps) => format!("目标载荷带宽 {} Mbps", f64::from(kbps) / 1000.0),
+            None => format!("间隔 {}μs", cfg.pacing.interval_us),
+        };
         log.info(format!(
-            "行范围 {start} ~ {end}，间隔 {}μs{}",
-            cfg.pacing.interval_us,
+            "行范围 {start} ~ {end}，{tempo}{}",
             if cfg.pacing.high_precision {
                 "，高精度模式"
             } else {
@@ -341,6 +353,7 @@ impl Engine {
             target_desc,
             waiting_for_client: AtomicBool::new(matches!(channel, Channel::Listening(_))),
             interval_us: cfg.pacing.interval_us,
+            target_kbps,
         });
 
         let mut threads = Vec::with_capacity(2);
@@ -431,6 +444,7 @@ impl Engine {
             target_desc: self.shared.target_desc.clone(),
             waiting_for_client: self.shared.waiting_for_client.load(Ordering::Acquire),
             interval_us: self.shared.interval_us,
+            target_kbps: self.shared.target_kbps,
         }
     }
 
@@ -505,6 +519,7 @@ mod tests {
             target_desc: String::new(),
             waiting_for_client: AtomicBool::new(false),
             interval_us: 0,
+            target_kbps: None,
         };
         for _ in 0..RECENT_CAP + 1 {
             shared.record_sent(1, &[0xAA], &SpanSet::default(), 123, None);

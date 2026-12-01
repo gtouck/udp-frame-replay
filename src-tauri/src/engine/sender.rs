@@ -103,13 +103,17 @@ fn run(shared: Arc<Shared>, mut channel: Channel, pacing: PacingConfig) {
         buffer_full: false,
     };
     let mut was_paused = false;
+    let mut pending = None;
 
     loop {
         match shared.state() {
             S_STOPPING | S_FINISHED => break,
 
             S_PAUSED => {
-                if shared.producer_done.load(Ordering::Acquire) && shared.ring.pending() == 0 {
+                if pending.is_none()
+                    && shared.producer_done.load(Ordering::Acquire)
+                    && shared.ring.pending() == 0
+                {
                     shared.state.store(S_FINISHED, Ordering::Release);
                     break;
                 }
@@ -117,7 +121,7 @@ fn run(shared: Arc<Shared>, mut channel: Channel, pacing: PacingConfig) {
                 // 单步：有信用就放一帧，不受节拍约束
                 if shared.step_credits.load(Ordering::Acquire) > 0 {
                     shared.step_credits.fetch_sub(1, Ordering::AcqRel);
-                    if let Some(frame) = shared.ring.pop_filled() {
+                    if let Some(frame) = pending.take().or_else(|| shared.ring.pop_filled()) {
                         deliver(&shared, &channel, &frame, None, &mut warned);
                         shared.ring.recycle(frame);
                     }
@@ -137,7 +141,7 @@ fn run(shared: Arc<Shared>, mut channel: Channel, pacing: PacingConfig) {
         }
 
         // 先取帧再等节拍：间隔应当落在两次实际发送之间
-        let frame = match shared.ring.pop_filled() {
+        let frame = match pending.take().or_else(|| shared.ring.pop_filled()) {
             Some(f) => f,
             None => {
                 if shared.producer_done.load(Ordering::Acquire) {
@@ -154,7 +158,13 @@ fn run(shared: Arc<Shared>, mut channel: Channel, pacing: PacingConfig) {
             }
         };
 
-        let interval_us = pacer.wait();
+        let Some(interval_us) = pacer.wait_frame(frame.data.len(), shared.target_kbps, || {
+            shared.state() != S_RUNNING
+        }) else {
+            pending = Some(frame);
+            was_paused = true;
+            continue;
+        };
 
         // 等待期间可能被叫停，此时这一帧不再发出
         if shared.stopping() {

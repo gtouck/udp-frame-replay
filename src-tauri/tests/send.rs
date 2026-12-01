@@ -122,6 +122,58 @@ fn sends_every_line_in_order_with_exact_bytes() {
 }
 
 #[test]
+fn bandwidth_paces_mutated_payload_over_udp_and_tcp() {
+    use data_perf_lib::config::PacingMode;
+    use std::{io::Read, net::TcpListener};
+    let path = temp_file(&format!(
+        "[TX] 1 发送 AA\n[TX] 2 发送 {}\n",
+        "BB ".repeat(1000)
+    ));
+    for tcp in [false, true] {
+        let (udp, udp_port) = receiver();
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let mut config = cfg(udp_port);
+        if tcp {
+            config.target.kind = TargetKind::Tcp {
+                host: "127.0.0.1".into(),
+                port: listener.local_addr().unwrap().port(),
+            };
+        }
+        config.pacing.mode = PacingMode::Bandwidth;
+        config.pacing.target_kbps = 80;
+        config.mutate = mutations(vec![MutationOp::Insert {
+            offset: 0,
+            value: "CC ".repeat(1000),
+        }]);
+        let start = Instant::now();
+        let engine = Engine::start(
+            Arc::new(DataSource::open(&path).unwrap()),
+            config,
+            Arc::new(LogSink::default()),
+        )
+        .unwrap();
+        if tcp {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(3)))
+                .unwrap();
+            stream.read_exact(&mut vec![0; 3001]).unwrap();
+        } else {
+            let packets = collect(&udp, 2, Duration::from_secs(3));
+            assert_eq!(
+                packets.iter().map(Vec::len).collect::<Vec<_>>(),
+                [1001, 2000]
+            );
+        }
+        // 3001 字节在 80 kbit/s 下需要 300.1 ms，其中 2000 字节来自修改规则。
+        assert!(start.elapsed() >= Duration::from_millis(295));
+        assert!(start.elapsed() < Duration::from_secs(3));
+        engine.shutdown();
+    }
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
 fn long_frame_details_preserve_sent_bytes_and_survive_shutdown() {
     let data: Vec<u8> = (0..2048).map(|i| (i % 256) as u8).collect();
     let hex = data

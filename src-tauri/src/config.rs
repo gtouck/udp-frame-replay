@@ -406,9 +406,26 @@ pub struct TargetConfig {
 
 // ── 节奏控制 ────────────────────────────────────────────────
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PacingMode {
+    #[default]
+    Interval,
+    Bandwidth,
+}
+
+fn default_target_kbps() -> u32 {
+    100_000
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PacingConfig {
+    #[serde(default)]
+    pub mode: PacingMode,
+    /// 十进制 kbit/s；界面以 Mbps 编辑，保留三位小数。
+    #[serde(default = "default_target_kbps")]
+    pub target_kbps: u32,
     /// 帧间隔，微秒
     pub interval_us: u64,
     /// 起始行，1-based，含
@@ -425,6 +442,8 @@ pub struct PacingConfig {
 impl Default for PacingConfig {
     fn default() -> Self {
         PacingConfig {
+            mode: PacingMode::Interval,
+            target_kbps: default_target_kbps(),
             interval_us: 1000,
             start_line: 1,
             end_line: 0,
@@ -653,6 +672,7 @@ mod tests {
                 repeat: true,
                 repeat_count: 5,
                 high_precision: true,
+                ..Default::default()
             },
         };
         round_trip(&cfg);

@@ -76,7 +76,8 @@ interface AppStore {
 
   /** 实测发送速率，帧/秒。由前端从相邻两次快照算出。 */
   rate: number;
-  setRate: (r: number) => void;
+  payloadMbps: number;
+  setRate: (r: number, payloadMbps?: number) => void;
 
   logFilter: LogLevel | "all";
   setLogFilter: (f: LogLevel | "all") => void;
@@ -299,7 +300,8 @@ export const useStore = create<AppStore>((set) => ({
   setErrorGroups: (errorGroups) => set({ errorGroups }),
 
   rate: 0,
-  setRate: (rate) => set({ rate }),
+  payloadMbps: 0,
+  setRate: (rate, payloadMbps = 0) => set({ rate, payloadMbps }),
 
   logFilter: "all",
   setLogFilter: (logFilter) => set({ logFilter }),

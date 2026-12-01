@@ -17,12 +17,10 @@ const SPIN_GUARD: Duration = Duration::from_micros(1000);
 pub struct Pacer {
     interval: Duration,
     high_precision: bool,
-    /// 下一拍的目标时刻
+    /// 上一拍的计划时刻
     next: Instant,
     /// 上一次放行的时刻，用于算实际间隔
     last_release: Instant,
-    /// 落后超过这个量就重新对齐，避免积压后的补发风暴
-    max_lag: Duration,
     resyncs: u64,
 }
 
@@ -33,9 +31,8 @@ impl Pacer {
         Pacer {
             interval,
             high_precision,
-            next: now + interval,
+            next: now,
             last_release: now,
-            max_lag: (interval * 8).max(Duration::from_millis(50)),
             resyncs: 0,
         }
     }
@@ -43,52 +40,61 @@ impl Pacer {
     /// 重新开始计时。暂停恢复后必须调用，否则会把暂停时长当成欠账补发。
     pub fn arm(&mut self) {
         let now = Instant::now();
-        self.next = now + self.interval;
+        self.next = now;
         self.last_release = now;
     }
 
     /// 等到下一拍，返回距上次放行的实际间隔（微秒）。
+    #[cfg(test)]
     pub fn wait(&mut self) -> u64 {
-        if self.interval.is_zero() {
-            // 间隔为 0 表示全速发送，不做任何等待
-            let released = Instant::now();
-            let actual = released.duration_since(self.last_release).as_micros() as u64;
-            self.last_release = released;
-            return actual;
-        }
+        self.wait_frame(0, None, || false).unwrap()
+    }
 
-        let target = self.next;
+    pub fn wait_frame(
+        &mut self,
+        bytes: usize,
+        kbps: Option<u32>,
+        interrupted: impl Fn() -> bool,
+    ) -> Option<u64> {
+        let interval = match kbps {
+            Some(rate) => {
+                Duration::from_nanos((bytes as u128 * 8_000_000 / u128::from(rate)) as u64)
+            }
+            None => self.interval,
+        };
         let now = Instant::now();
-
-        if now < target {
-            let remaining = target - now;
-            if self.high_precision {
-                if remaining > SPIN_GUARD {
-                    thread::sleep(remaining - SPIN_GUARD);
-                }
-                while Instant::now() < target {
-                    std::hint::spin_loop();
-                }
+        if !interval.is_zero()
+            && now.saturating_duration_since(self.next) > Duration::from_millis(50)
+        {
+            self.next = now;
+            self.resyncs += 1;
+        }
+        let target = self.next + interval;
+        loop {
+            if interrupted() {
+                return None;
+            }
+            let remaining = target.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                break;
+            }
+            let sleep = if self.high_precision {
+                remaining.saturating_sub(SPIN_GUARD)
             } else {
-                thread::sleep(remaining);
+                remaining
+            };
+            if sleep.is_zero() {
+                std::hint::spin_loop();
+            } else {
+                // 低带宽大帧可能等待数分钟，暂停和停止不能等到整帧到期。
+                thread::sleep(sleep.min(Duration::from_millis(10)));
             }
         }
-
         let released = Instant::now();
         let actual = released.duration_since(self.last_release).as_micros() as u64;
         self.last_release = released;
-
-        // 按目标时刻递推而非「当前时刻 + 间隔」，避免每拍的误差累积成漂移
-        self.next += self.interval;
-
-        // 但落后太多时必须重新对齐：否则一旦卡顿，
-        // 后面会为了追回欠账连续爆发式发送，那比丢几拍更糟
-        if self.next + self.max_lag < released {
-            self.next = released + self.interval;
-            self.resyncs += 1;
-        }
-
-        actual
+        self.next = if interval.is_zero() { released } else { target };
+        Some(actual)
     }
 
     /// 因落后过多而重新对齐的次数
@@ -124,7 +130,10 @@ mod tests {
             mean >= target * 9 / 10,
             "平均间隔 {mean}μs 明显快于目标 {target}μs"
         );
-        assert!(mean < target * 3, "平均间隔 {mean}μs 慢于目标 {target}μs 太多");
+        assert!(
+            mean < target * 3,
+            "平均间隔 {mean}μs 慢于目标 {target}μs 太多"
+        );
     }
 
     #[test]

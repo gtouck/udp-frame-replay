@@ -194,6 +194,8 @@ export type TargetConfig = (
 };
 
 export interface PacingConfig {
+  mode: "interval" | "bandwidth";
+  targetKbps: number;
   intervalUs: number;
   startLine: number;
   /** 0 表示直到文件末尾 */
@@ -250,6 +252,7 @@ export interface EngineSnapshot {
   recentIntervals: number[];
   targetDesc: string;
   waitingForClient?: boolean;
+  targetKbps?: number | null;
   intervalUs: number;
 }
 
@@ -445,6 +448,8 @@ export const defaultTargetConfig = (): TargetConfig => ({
 });
 
 export const defaultPacingConfig = (): PacingConfig => ({
+  mode: "interval",
+  targetKbps: 100_000,
   intervalUs: 1000,
   startLine: 1,
   endLine: 0,

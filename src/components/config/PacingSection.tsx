@@ -14,14 +14,33 @@ export default function PacingSection() {
 
   // 使用者按 ms 还是 μs 思考取决于场景，存储一律用微秒
   const [unit, setUnit] = useState<Unit>("ms");
+  const [bandwidthDraft, setBandwidthDraft] = useState<string | null>(null);
   const shown = pacing.intervalUs / SCALE[unit];
 
   const intervalProps = useTargetProps("pf-pacing-intervalUs");
+  const bandwidthProps = useTargetProps("pf-pacing-targetKbps");
   const lineCount = file?.lineCount ?? 0;
 
   return (
     <>
-      <Field label="间隔" htmlFor={intervalProps.id}>
+      <Segments value={pacing.mode ?? "interval"} onChange={mode => setPacing({mode})}
+        options={[{value:"interval", label:"固定间隔"}, {value:"bandwidth", label:"目标带宽"}]} />
+      {pacing.mode === "bandwidth" ? <>
+        <Field label="目标带宽" htmlFor={bandwidthProps.id}>
+          <div className="input-group">
+            <input {...bandwidthProps} className="input" type="number" min="0.001" max="4294967.295" step="0.001"
+              value={bandwidthDraft ?? (pacing.targetKbps ? pacing.targetKbps / 1000 : "")}
+              onBlur={() => setBandwidthDraft(null)}
+              onChange={e => {
+                setBandwidthDraft(e.target.value);
+                const kbps = Math.round(e.target.valueAsNumber * 1000);
+                setPacing({ targetKbps: Number.isFinite(kbps) ? Math.min(4294967295, Math.max(0, kbps)) : 0 });
+              }} />
+            <span className="input-suffix">Mbps</span>
+          </div>
+        </Field>
+        <Hint>按修改后的载荷字节数限速，1 Mbps = 1,000,000 bit/s。</Hint>
+      </> : <Field label="间隔" htmlFor={intervalProps.id}>
         <div className="input-group">
           <input
             {...intervalProps}
@@ -47,7 +66,7 @@ export default function PacingSection() {
             <option value="s">s</option>
           </select>
         </div>
-      </Field>
+      </Field>}
 
       <FieldPair>
         <NumberField

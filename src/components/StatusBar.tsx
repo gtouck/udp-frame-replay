@@ -40,6 +40,7 @@ export default function StatusBar() {
   const file = useStore((s) => s.file);
   const engine = useStore((s) => s.engine);
   const rate = useStore((s) => s.rate);
+  const payloadMbps = useStore((s) => s.payloadMbps);
   const target = useStore((s) => s.target);
   const notice = useStore((s) => s.notice);
   const groups = useStore((s) => s.errorGroups);
@@ -91,7 +92,9 @@ export default function StatusBar() {
   const stats = engine
     ? [
         { label: "已发", value: formatCount(engine.sentFrames) },
-        {
+        engine.targetKbps ? {
+          label: "目标带宽", value: `${engine.targetKbps / 1000} Mbps`,
+        } : {
           label: "抖动",
           value: `p50 ${formatUs(engine.jitterP50Us)} · p99 ${formatUs(engine.jitterP99Us)}`,
           description: "实际帧间隔相对目标的偏差。",
@@ -143,11 +146,11 @@ export default function StatusBar() {
         </>
       )}
       <Readout
-        label="速率"
-        value={engine ? `${formatRate(rate)}/s` : "—"}
-        description="实测平均发送速率，每秒刷新一次，低速时统计窗口最长为 5 秒。"
+        label={engine?.targetKbps ? "载荷带宽" : "速率"}
+        value={engine?.targetKbps ? `${Number(payloadMbps.toFixed(3))} Mbps` : engine ? `${formatRate(rate)}/s` : "—"}
+        description={engine?.targetKbps ? "按成功发送的载荷字节数统计。" : "实测平均发送速率，每秒刷新一次，低速时统计窗口最长为 5 秒。"}
       />
-      {engine && <TimingTape samples={engine.recentIntervals} targetUs={engine.intervalUs} />}
+      {engine && !engine.targetKbps && <TimingTape samples={engine.recentIntervals} targetUs={engine.intervalUs} />}
       <span className="status-secondary">
         {stats.map((item) => item.label === "抖动" && engine ? (
           <span className="readout" key={item.label} title={`${item.value} · ${item.description}`}>

@@ -284,6 +284,15 @@ fn check_target(cfg: &SendConfig, engine_active: bool, out: &mut Vec<Problem>) {
 
 fn check_pacing(cfg: &SendConfig, out: &mut Vec<Problem>) {
     let p = &cfg.pacing;
+    if p.mode == crate::config::PacingMode::Bandwidth {
+        if p.target_kbps == 0 {
+            out.push(Problem::error(
+                Section::Pacing.at(Some("targetKbps")),
+                "目标带宽至少为 0.001 Mbps",
+            ));
+        }
+        return;
+    }
 
     if p.interval_us == 0 {
         out.push(Problem::warn(
