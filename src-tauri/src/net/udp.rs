@@ -122,7 +122,9 @@ impl UdpSender {
 
             // 单播保留 connect：省去每包重复的地址解析，
             // 并且能收到 ICMP 端口不可达转成的 ECONNREFUSED。
-            TargetKind::Tcp { .. } => return Err(NetError::Resolve("TCP 目标需要流式通道".into())),
+            TargetKind::Tcp { .. } | TargetKind::TcpServer { .. } => {
+                return Err(NetError::Resolve("TCP 目标需要流式通道".into()))
+            }
             TargetKind::Unicast { .. } => {
                 socket.connect(&SockAddr::from(dest))?;
                 Dispatch::Connected
@@ -177,6 +179,7 @@ impl UdpSender {
 
 pub(super) fn resolve_dest(kind: &TargetKind) -> Result<SocketAddr, NetError> {
     match kind {
+        TargetKind::TcpServer { .. } => Err(NetError::Resolve("服务端使用本地监听地址".into())),
         TargetKind::Unicast { host, port } | TargetKind::Tcp { host, port }
             if host.is_empty() || host.bytes().all(|b| b.is_ascii_digit() || b == b'.') =>
         {
@@ -276,6 +279,7 @@ fn configure_multicast(
 
 fn describe(cfg: &TargetConfig, dest: SocketAddr) -> String {
     match &cfg.kind {
+        TargetKind::TcpServer { .. } => format!("TCP 监听 {dest}"),
         TargetKind::Tcp { .. } => format!("TCP → {dest}"),
         TargetKind::Unicast { .. } => format!("单播 → {dest}"),
         TargetKind::Multicast { interface, ttl, .. } => {

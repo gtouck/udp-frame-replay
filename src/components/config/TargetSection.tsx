@@ -14,6 +14,8 @@ export default function TargetSection() {
     networkInterfaces().then(setIfaces).catch(() => setIfaces([]));
   }, []);
 
+  const server = target.mode === "tcpServer";
+  const tcp = server || target.mode === "tcp";
   const bindProps = useTargetProps("pf-target-bindAddr");
   const bindAddr = target.bindAddr ?? "";
   const configuredBindMissing =
@@ -22,8 +24,8 @@ export default function TargetSection() {
   return (
     <>
       <Segments
-        value={target.mode}
-        onChange={setTargetMode}
+        value={server ? "tcp" : target.mode}
+        onChange={mode => { if (!(mode === "tcp" && tcp)) setTargetMode(mode); }}
         options={[
           { value: "unicast", label: "单播" },
           { value: "multicast", label: "组播" },
@@ -31,8 +33,12 @@ export default function TargetSection() {
         ]}
       />
 
+      {tcp && <Field label="TCP 角色"><Segments value={server ? "server" : "client"}
+        onChange={role => setTargetMode(role === "server" ? "tcpServer" : "tcp")}
+        options={[{value:"client", label:"客户端"}, {value:"server", label:"服务端"}]}/></Field>}
+
       {/* 目标地址和端口一行，本机地址和端口一行 —— 上下对着看 */}
-      <FieldPair split="addr">
+      {!server && <FieldPair split="addr">
         {target.mode !== "multicast" ? (
           <TextField
             id="pf-target-host"
@@ -58,7 +64,7 @@ export default function TargetSection() {
           max={65535}
           onChange={(port) => setTarget({ port } as never)}
         />
-      </FieldPair>
+      </FieldPair>}
 
       <FieldPair split="addr">
         <Field label="本地 IP" htmlFor={bindProps.id}>
@@ -68,7 +74,7 @@ export default function TargetSection() {
             value={bindAddr}
             onChange={(e) => setTarget({ bindAddr: e.target.value || null })}
           >
-            <option value="">自动</option>
+            <option value="">{server ? "全部本地 IPv4 地址" : "自动"}</option>
             {configuredBindMissing && (
               <option value={bindAddr}>{bindAddr}（当前未检测到）</option>
             )}
@@ -83,11 +89,11 @@ export default function TargetSection() {
 
         <NumberField
           id="pf-target-bindPort"
-          label="端口"
-          value={target.bindPort ?? 0}
-          min={0}
+          label={server ? "监听端口" : "端口"}
+          value={server ? target.port : target.bindPort ?? 0}
+          min={server ? 1 : 0}
           max={65535}
-          onChange={(v) => setTarget({ bindPort: v || null })}
+          onChange={(v) => setTarget(server ? {port:v} : { bindPort: v || null })}
         />
       </FieldPair>
 

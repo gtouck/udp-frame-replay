@@ -68,7 +68,20 @@ impl Drop for TimerResolution {
     }
 }
 
-fn run(shared: Arc<Shared>, channel: Channel, pacing: PacingConfig) {
+fn run(shared: Arc<Shared>, mut channel: Channel, pacing: PacingConfig) {
+    if matches!(channel, Channel::Listening(_)) {
+        let result = channel.accept_client(|| shared.stopping());
+        shared.waiting_for_client.store(false, Ordering::Release);
+        match result {
+            Ok(Some(peer)) => shared.log.info(format!("TCP 客户端 {peer} 已连接")),
+            Ok(None) => return,
+            Err(e) => {
+                shared.log.error(format!("TCP 监听失败：{e}"));
+                shared.state.store(S_FINISHED, Ordering::Release);
+                return;
+            }
+        };
+    }
     // 提升优先级能明显改善定时稳定性，但普通用户权限下常常失败 —— 失败不致命
     if let Err(e) =
         thread_priority::set_current_thread_priority(thread_priority::ThreadPriority::Max)

@@ -248,7 +248,7 @@ export const useStore = create<AppStore>((set) => ({
         sendBufferBytes: s.target.sendBufferBytes,
       };
       const target: TargetConfig =
-        mode !== "multicast"
+        mode === "tcpServer" ? { ...common, mode, port:s.target.port } : mode !== "multicast"
           ? { mode, host: "127.0.0.1", port: s.target.port, ...common }
           : {
               mode: "multicast",

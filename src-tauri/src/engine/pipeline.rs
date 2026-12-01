@@ -45,7 +45,10 @@ fn run(
     start_line: u64,
     end_line: u64,
 ) {
-    let udp = !matches!(cfg.target.kind, crate::config::TargetKind::Tcp { .. });
+    let udp = !matches!(
+        cfg.target.kind,
+        crate::config::TargetKind::Tcp { .. } | crate::config::TargetKind::TcpServer { .. }
+    );
     let enc = cfg.parse.encoding;
     let mut mutator = Mutator::new(mutations);
     // 修改后的帧写进这个缓冲，再和槽位交换 —— 交换只动指针，不拷贝字节

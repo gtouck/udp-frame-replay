@@ -822,3 +822,36 @@ fn tcp_replay_uses_one_stream_and_accepts_large_frames() {
     engine.shutdown();
     std::fs::remove_file(path).unwrap();
 }
+
+#[test]
+fn tcp_server_replays_only_after_client_connects_and_can_stop_while_waiting() {
+    use std::{io::Read, net::TcpStream};
+    let path = temp_file(SAMPLE);
+    let source = Arc::new(DataSource::open(&path).unwrap());
+    let mut config = cfg(0);
+    config.target.kind = TargetKind::TcpServer { port: 0 };
+    config.target.bind_addr = Some("127.0.0.1".into());
+    let start =
+        || Engine::start(source.clone(), config.clone(), Arc::new(LogSink::default())).unwrap();
+    let first = start();
+    assert!(first.snapshot().waiting_for_client);
+    first.shutdown();
+    let engine = start();
+    let snapshot = engine.snapshot();
+    assert_eq!(snapshot.sent_frames, 0);
+    let addr = snapshot.target_desc.split_whitespace().last().unwrap();
+    let mut client = TcpStream::connect(addr).unwrap();
+    client
+        .set_read_timeout(Some(Duration::from_secs(3)))
+        .unwrap();
+    let mut output = vec![];
+    client.read_to_end(&mut output).unwrap();
+    assert_eq!(
+        output,
+        [1, 2, 3, 0xaa, 0xbb, 0xff, 0x10, 0x20, 0x30, 0x40, 0x55]
+    );
+    assert!(!engine.snapshot().waiting_for_client);
+    engine.shutdown();
+    drop(source);
+    std::fs::remove_file(path).unwrap();
+}

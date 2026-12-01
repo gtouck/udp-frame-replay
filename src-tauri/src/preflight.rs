@@ -233,6 +233,7 @@ fn check_target(cfg: &SendConfig, engine_active: bool, out: &mut Vec<Problem>) {
                 NetError::Resolve(_) => Some(match &cfg.target.kind {
                     TargetKind::Unicast { .. } | TargetKind::Tcp { .. } => "host",
                     TargetKind::Multicast { .. } => "group",
+                    TargetKind::TcpServer { .. } => "bindAddr",
                 }),
                 NetError::NotMulticast(_) | NetError::MulticastIpv6Unsupported => Some("group"),
                 NetError::BadBindAddress(_) => Some("bindAddr"),

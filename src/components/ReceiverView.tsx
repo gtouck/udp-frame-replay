@@ -16,6 +16,7 @@ interface Snapshot {
   group: string | null;
   framing: Framing | null;
   connections: number;
+  peer?: string | null;
   decodeErrors: number;
   interface: string | null;
   error: string | null;
@@ -36,6 +37,9 @@ interface Snapshot {
 export default function ReceiverView({ visible }: { visible: boolean }) {
   const [ip, setIp] = useState("0.0.0.0");
   const [port, setPort] = useState("9000");
+  const [role,setRole]=useState("server");
+  const [remote,setRemote]=useState("127.0.0.1");
+  const [remotePort,setRemotePort]=useState("9000");
   const [protocol, setProtocol] = useState("udp");
   const [framing, setFraming] = useState<Framing>({mode:"fixed",size:32});
   const [group, setGroup] = useState("");
@@ -50,6 +54,7 @@ export default function ReceiverView({ visible }: { visible: boolean }) {
   const [pollError, setPollError] = useState("");
   const [busy, setBusy] = useState(false);
   const revision = useRef(0);
+  const client = protocol === "tcp" && role === "client";
   const running = snapshot?.running ?? false;
 
   useEffect(() => {
@@ -66,8 +71,12 @@ export default function ReceiverView({ visible }: { visible: boolean }) {
           setPollError("");
           if (next.running && next.address) {
             const split = next.address.lastIndexOf(":");
+            if(next.peer){
+              const colon=next.peer.lastIndexOf(":");
+              setRole("client");setRemote(next.peer.slice(0,colon).replace(/^\[|\]$/g,""));setRemotePort(next.peer.slice(colon+1));
+            }else{if(next.framing)setRole("server");
             setIp(next.interface || next.address.slice(0, split).replace(/^\[|\]$/g, ""));
-            setPort(next.address.slice(split + 1));
+            setPort(next.address.slice(split + 1));}
             setProtocol(next.framing ? "tcp" : "udp");
             if(next.framing) setFraming(next.framing); else setGroup(next.group ?? "");
             setPreview(next.previewEnabled);
@@ -88,9 +97,10 @@ export default function ReceiverView({ visible }: { visible: boolean }) {
     try {
       if (running) await invoke("stop_receiver");
       else {
-        const number = Number(port);
+        const number = Number(client ? remotePort : port);
+        if(client && !remote.trim()) throw new Error("请输入服务端 IP");
         if (!Number.isInteger(number) || number < 1 || number > 65535) throw new Error("端口须为 1 至 65535");
-        await invoke("start_receiver", { ip, port: number, group: protocol === "udp" ? group.trim() || null : null, framing: protocol === "tcp" ? framing : null, preview, logPath });
+        await invoke("start_receiver", { ip, port: number, peer:client ? remote.trim() : null, group: protocol === "udp" ? group.trim() || null : null, framing: protocol === "tcp" ? framing : null, preview, logPath });
         setSource("");
         setDetail(null);
       }
@@ -132,22 +142,25 @@ export default function ReceiverView({ visible }: { visible: boolean }) {
   const sources = Object.entries(snapshot?.sources ?? {}).sort((a, b) => b[1].packets - a[1].packets);
   const other = "其他来源（超过 256 个）";
   if (snapshot?.other.packets) sources.push([other, snapshot.other]);
-  const status = running ? "监听中" : snapshot?.address ? "已停止" : "待监听";
+  const status = running ? (client ? "已连接" : "监听中") : snapshot?.address ? "已停止" : client ? "待连接" : "待监听";
   const issue = error || pollError || snapshot?.error || snapshot?.logError;
   return <main className="receiver">
     <section className="rx-controls">
       <fieldset disabled={running || busy}>
         <legend>监听设置</legend>
         <label>协议<select className="select rx-protocol" value={protocol} onChange={e=>setProtocol(e.target.value)}><option value="udp">UDP</option><option value="tcp">TCP</option></select></label>
+        {protocol==="tcp" && <label>TCP 角色<select className="select rx-protocol" value={role} onChange={e=>setRole(e.target.value)}>
+          <option value="client">客户端</option><option value="server">服务端</option></select></label>}
+        {client && <label>服务端 IP<input className="input" value={remote} onChange={e=>setRemote(e.target.value)}/></label>}
         <label>本地 IP<select className="select" aria-label="本地 IP" value={ip} onChange={e => setIp(e.target.value)}>
-          <option value="0.0.0.0">{protocol === "udp" && group ? "系统默认组播网卡" : "全部本地 IPv4 地址"}</option>
+          <option value="0.0.0.0">{client ? "自动" : protocol === "udp" && group ? "系统默认组播网卡" : "全部本地 IPv4 地址"}</option>
           {ip !== "0.0.0.0" && !interfaces.some(i => i.ip === ip) && <option value={ip}>{ip}（当前未检测到）</option>}
           {interfaces.map(i => <option key={i.name + i.ip} value={i.ip}>{i.ip} · {i.name}</option>)}
         </select></label>
-        <label>端口<input className="input rx-port" type="number" min="1" max="65535" value={port} onChange={e => setPort(e.target.value)} /></label>
+        <label>{client?"服务端端口":"端口"}<input className="input rx-port" type="number" min="1" max="65535" value={client?remotePort:port} onChange={e => (client?setRemotePort:setPort)(e.target.value)} /></label>
         {protocol === "udp" && <label>组播地址<input className="input" placeholder="可选" value={group} onChange={e => setGroup(e.target.value)} /></label>}
       </fieldset>
-      <button className="btn" data-primary={!running} data-danger={running} disabled={busy || !snapshot} onClick={toggle}>{running ? "停止监听" : "开始监听"}</button>
+      <button className="btn" data-primary={!running} data-danger={running} disabled={busy || !snapshot} onClick={toggle}>{client ? (running ? "断开连接" : "连接服务端") : (running ? "停止监听" : "开始监听")}</button>
       <label className="rx-check"><input type="checkbox" disabled={busy} checked={preview} onChange={e => void changeCapture("preview", e.target.checked)} />实时预览</label>
       <label className="rx-check"><input type="checkbox" disabled={busy} checked={!!logPath} onChange={e => void changeCapture("log", e.target.checked)} />保存文件</label>
       {protocol === "tcp" && <fieldset className="rx-frame-config" disabled={busy || running}><TcpFraming rule={framing} change={setFraming}/></fieldset>}
@@ -174,7 +187,7 @@ export default function ReceiverView({ visible }: { visible: boolean }) {
       </table>{!sources.length && <p className="screen-empty">尚无来源</p>}</OverlayScrollArea></PreviewPanel>
       <ReceiverHistory key={String(snapshot?.session) + source} session={snapshot?.session ?? 0} source={source} tick={snapshot} preview={preview} inspect={p=>void inspect(p)} />
     </div>
-    <footer className="rx-footer"><b>{status}</b>{snapshot?.framing && `TCP · ${snapshot.connections} 个连接 · 异常 ${snapshot.decodeErrors}`} {snapshot?.address} {snapshot?.group && ` · 组播 ${snapshot.group}`}
+    <footer className="rx-footer"><b>{status}</b>{snapshot?.framing && `TCP · ${snapshot.connections} 个连接 · 异常 ${snapshot.decodeErrors}`} {snapshot?.peer || snapshot?.address} {snapshot?.group && ` · 组播 ${snapshot.group}`}
       {snapshot?.address && <span>累计接收 {formatBytes(snapshot.bytes)}</span>}</footer>
     {detail && <PacketDetail key={detail.id} packet={detail} close={() => setDetail(null)} />}
   </main>;

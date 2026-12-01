@@ -356,9 +356,18 @@ pub struct MutationConfig {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "mode", rename_all = "camelCase")]
 pub enum TargetKind {
-    Tcp { host: String, port: u16 },
+    Tcp {
+        host: String,
+        port: u16,
+    },
+    TcpServer {
+        port: u16,
+    },
     #[serde(rename_all = "camelCase")]
-    Unicast { host: String, port: u16 },
+    Unicast {
+        host: String,
+        port: u16,
+    },
 
     #[serde(rename_all = "camelCase")]
     Multicast {

@@ -46,7 +46,7 @@ export default function StatusBar() {
   const statsId = useId();
   const noticeId = useId();
   const state = engine?.state ?? "idle";
-  const address = target.mode !== "multicast" ? target.host : target.group;
+  const address = target.mode === "tcpServer" ? target.bindAddr || "0.0.0.0" : target.mode === "multicast" ? target.group : target.host;
   const targetText = engine?.targetDesc || `${address}:${target.port}`;
   const issues = engine
     ? [
@@ -114,7 +114,7 @@ export default function StatusBar() {
     <footer className="status" aria-label="回放状态">
       <div className="lamp" data-state={state}>
         <span className="lamp-dot" />
-        <span>{LAMP_TEXT[state]}</span>
+        <span>{engine?.waitingForClient ? "等待客户端" : LAMP_TEXT[state]}</span>
       </div>
       <span className="status-target" title={targetText}>
         <span className="readout-key">目标</span>

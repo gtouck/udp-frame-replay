@@ -4,7 +4,7 @@ use serde::Serialize;
 use std::{
     collections::BTreeMap,
     io::ErrorKind,
-    net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, UdpSocket},
+    net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream, UdpSocket},
     sync::{
         atomic::{AtomicBool, Ordering},
         Arc,
@@ -57,6 +57,7 @@ pub struct Snapshot {
     running: bool,
     framing: Option<Framing>,
     connections: usize,
+    peer: Option<SocketAddr>,
     decode_errors: u64,
     address: Option<SocketAddr>,
     group: Option<Ipv4Addr>,
@@ -132,6 +133,7 @@ impl Receiver {
         preview: bool,
         log_path: Option<String>,
         framing: Option<Framing>,
+        stream: Option<TcpStream>,
     ) -> Result<(), String> {
         if self.data.lock().running {
             return Err("正在监听，请先停止当前任务".into());
@@ -147,12 +149,23 @@ impl Receiver {
         } else {
             ip
         };
-        let input = if let Some(config) = &framing {
+        let mut peer = None;
+        let mut clients = Vec::new();
+        let (input, address) = if let Some(config) = &framing {
             let rule = config.compile()?;
-            let listener =
-                TcpListener::bind((ip, port)).map_err(|e| format!("TCP 监听失败：{e}"))?;
-            listener.set_nonblocking(true).map_err(|e| e.to_string())?;
-            Input::Tcp(listener, rule)
+            if let Some(s) = stream {
+                let local = s.local_addr().map_err(|e| e.to_string())?;
+                let remote = s.peer_addr().map_err(|e| e.to_string())?;
+                peer = Some(remote);
+                clients.push(tcp::Client::new(s, remote).map_err(|e| e.to_string())?);
+                (Input::Tcp(None, rule), local)
+            } else {
+                let listener =
+                    TcpListener::bind((ip, port)).map_err(|e| format!("TCP 监听失败：{e}"))?;
+                listener.set_nonblocking(true).map_err(|e| e.to_string())?;
+                let local = listener.local_addr().map_err(|e| e.to_string())?;
+                (Input::Tcp(Some(listener), rule), local)
+            }
         } else {
             let socket = UdpSocket::bind((bind_ip, port))
                 .map_err(|e| format!("绑定 {bind_ip}:{port} 失败：{e}"))?;
@@ -166,16 +179,14 @@ impl Receiver {
             socket
                 .set_read_timeout(Some(Duration::from_millis(100)))
                 .map_err(|e| e.to_string())?;
-            Input::Udp(socket)
+            let local = socket.local_addr().map_err(|e| e.to_string())?;
+            (Input::Udp(socket), local)
         };
-        let address = match &input {
-            Input::Udp(s) => s.local_addr(),
-            Input::Tcp(s, _) => s.local_addr(),
-        }
-        .map_err(|e| e.to_string())?;
         let data = Arc::new(Mutex::new(Snapshot {
             running: true,
             address: Some(address),
+            peer,
+            connections: clients.len(),
             framing,
             group,
             interface: match (group, ip) {
@@ -196,7 +207,7 @@ impl Receiver {
         self.worker = Some(
             thread::Builder::new()
                 .name("network-receiver".into())
-                .spawn(move || receive(input, shared, stop, active_log))
+                .spawn(move || receive(input, shared, stop, active_log, clients))
                 .map_err(|e| e.to_string())?,
         );
         self.data = data;
@@ -220,7 +231,7 @@ impl Drop for Receiver {
 
 enum Input {
     Udp(UdpSocket),
-    Tcp(TcpListener, framing::Rule),
+    Tcp(Option<TcpListener>, framing::Rule),
 }
 fn now_ms() -> u64 {
     SystemTime::now()
@@ -233,15 +244,18 @@ fn receive(
     data: Arc<Mutex<Snapshot>>,
     stop: Arc<AtomicBool>,
     log: Arc<Mutex<Option<Recording>>>,
+    mut clients: Vec<tcp::Client>,
 ) {
-    let mut clients = Vec::new();
     let mut buffer = [0; 65536];
     let (mut start, mut packets, mut bytes) = (Instant::now(), 0, 0);
     while !stop.load(Ordering::Acquire) {
         match &input {
             Input::Tcp(listener, rule) => {
-                if let Err(e) = tcp::poll(listener, rule, &mut clients, &data, &log) {
+                if let Err(e) = tcp::poll(listener.as_ref(), rule, &mut clients, &data, &log) {
                     data.lock().error = Some(e.to_string());
+                    break;
+                }
+                if listener.is_none() && clients.is_empty() {
                     break;
                 }
             }
@@ -303,7 +317,7 @@ fn publish(data: &Mutex<Snapshot>, log: &Log, source: SocketAddr, payload: &[u8]
 }
 
 #[tauri::command]
-pub fn start_receiver(
+pub async fn start_receiver(
     state: tauri::State<'_, Mutex<Receiver>>,
     ip: IpAddr,
     port: u16,
@@ -311,6 +325,7 @@ pub fn start_receiver(
     preview: Option<bool>,
     log_path: Option<String>,
     framing: Option<Framing>,
+    peer: Option<IpAddr>,
 ) -> Result<(), String> {
     if framing.is_some() && group.is_some() {
         return Err("TCP 不支持组播".into());
@@ -318,9 +333,42 @@ pub fn start_receiver(
     if port == 0 {
         return Err("端口须为 1 至 65535".into());
     }
-    state
-        .lock()
-        .start(ip, port, group, preview.unwrap_or(false), log_path, framing)
+    let stream = if let Some(remote) = peer {
+        framing
+            .as_ref()
+            .ok_or("客户端需要 TCP 拆帧配置")?
+            .compile()?;
+        if state.lock().data.lock().running {
+            return Err("接收任务正在运行".into());
+        }
+        Some(
+            tauri::async_runtime::spawn_blocking(move || -> std::io::Result<TcpStream> {
+                let addr = SocketAddr::new(remote, port);
+                let socket = socket2::Socket::new(
+                    socket2::Domain::for_address(addr),
+                    socket2::Type::STREAM,
+                    Some(socket2::Protocol::TCP),
+                )?;
+                socket.bind(&SocketAddr::new(ip, 0).into())?;
+                socket.connect_timeout(&addr.into(), Duration::from_secs(5))?;
+                Ok(socket.into())
+            })
+            .await
+            .map_err(|e| e.to_string())?
+            .map_err(|e| format!("连接 {remote}:{port} 失败：{e}"))?,
+        )
+    } else {
+        None
+    };
+    state.lock().start(
+        ip,
+        port,
+        group,
+        preview.unwrap_or(false),
+        log_path,
+        framing,
+        stream,
+    )
 }
 
 #[tauri::command]
@@ -466,6 +514,7 @@ mod tests {
                 true,
                 None,
                 Some(framing),
+                None,
             )
             .unwrap();
         let addr = receiver.data.lock().address.unwrap();
@@ -521,6 +570,7 @@ mod tests {
             false,
             Some(path.to_str().unwrap().into()),
             None,
+            None,
         )
         .unwrap();
         let target = r.data.lock().address.unwrap();
@@ -555,7 +605,7 @@ mod tests {
     fn loopback_counts_empty_and_large_datagrams_and_retains_stopped_result() {
         let mut receiver = Receiver::default();
         let ip = IpAddr::V4(Ipv4Addr::LOCALHOST);
-        receiver.start(ip, 0, None, true, None, None).unwrap();
+        receiver.start(ip, 0, None, true, None, None, None).unwrap();
         let address = receiver.data.lock().address.unwrap();
         let tx = UdpSocket::bind((ip, 0)).unwrap();
         for payload in [&[][..], &[7; 4096][..]] {
@@ -576,11 +626,19 @@ mod tests {
         assert!(!s.running);
         drop(s);
         assert!(receiver
-            .start(ip, tx.local_addr().unwrap().port(), None, false, None, None)
+            .start(
+                ip,
+                tx.local_addr().unwrap().port(),
+                None,
+                false,
+                None,
+                None,
+                None
+            )
             .is_err());
         assert_eq!(receiver.data.lock().packets, 2);
         receiver
-            .start(ip, address.port(), None, false, None, None)
+            .start(ip, address.port(), None, false, None, None, None)
             .unwrap();
         assert_eq!(receiver.data.lock().packets, 0);
     }

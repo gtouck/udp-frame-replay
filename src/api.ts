@@ -177,6 +177,7 @@ export interface Span {
 
 /** 后端把 kind 用 serde flatten 摊平了，所以 mode/host/port 与 bindPort 平级。 */
 export type TargetConfig = (
+  | { mode: "tcpServer"; port: number }
   | { mode: "unicast" | "tcp"; host: string; port: number }
   | {
       mode: "multicast";
@@ -248,6 +249,7 @@ export interface EngineSnapshot {
   jitterP99Us: number;
   recentIntervals: number[];
   targetDesc: string;
+  waitingForClient?: boolean;
   intervalUs: number;
 }
 

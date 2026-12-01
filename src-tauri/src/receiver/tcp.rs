@@ -16,8 +16,18 @@ pub(super) struct Client {
     decoder: Decoder,
 }
 
+impl Client {
+    pub(super) fn new(stream: TcpStream, source: SocketAddr) -> io::Result<Self> {
+        stream.set_nonblocking(true)?;
+        Ok(Self {
+            stream,
+            source,
+            decoder: Decoder::default(),
+        })
+    }
+}
 pub(super) fn poll(
-    listener: &TcpListener,
+    listener: Option<&TcpListener>,
     rule: &Rule,
     clients: &mut Vec<Client>,
     data: &Mutex<Snapshot>,
@@ -25,30 +35,27 @@ pub(super) fn poll(
 ) -> io::Result<()> {
     let mut busy = false;
     // 每轮限制接入和单连接读取量，持续发送的客户端也要给其他连接留出时间。
-    for _ in 0..16 {
-        if clients.len() >= 128 {
-            break;
-        }
-        match listener.accept() {
-            Ok((stream, source)) => {
-                stream.set_nonblocking(true)?;
-                clients.push(Client {
-                    stream,
-                    source,
-                    decoder: Decoder::default(),
-                });
-                busy = true;
+    if let Some(listener) = listener {
+        for _ in 0..16 {
+            if clients.len() >= 128 {
+                break;
             }
-            Err(e) if e.kind() == io::ErrorKind::WouldBlock => break,
-            Err(e)
-                if matches!(
-                    e.kind(),
-                    io::ErrorKind::Interrupted | io::ErrorKind::ConnectionAborted
-                ) =>
-            {
-                continue
+            match listener.accept() {
+                Ok((stream, source)) => {
+                    clients.push(Client::new(stream, source)?);
+                    busy = true;
+                }
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock => break,
+                Err(e)
+                    if matches!(
+                        e.kind(),
+                        io::ErrorKind::Interrupted | io::ErrorKind::ConnectionAborted
+                    ) =>
+                {
+                    continue
+                }
+                Err(e) => return Err(e),
             }
-            Err(e) => return Err(e),
         }
     }
     let mut buf = [0; 16384];

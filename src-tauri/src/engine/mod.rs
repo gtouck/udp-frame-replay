@@ -174,6 +174,7 @@ pub struct Shared {
     recent: Mutex<RecentFrames>,
     pub jitter: Mutex<Jitter>,
     pub target_desc: String,
+    pub waiting_for_client: AtomicBool,
     pub interval_us: u64,
 }
 
@@ -254,6 +255,7 @@ pub struct EngineSnapshot {
     pub jitter_p99_us: u64,
     /// 时序带要画的最近帧间隔样本
     pub recent_intervals: Vec<u64>,
+    pub waiting_for_client: bool,
     pub target_desc: String,
     pub interval_us: u64,
 }
@@ -337,6 +339,7 @@ impl Engine {
             }),
             jitter: Mutex::new(Jitter::default()),
             target_desc,
+            waiting_for_client: AtomicBool::new(matches!(channel, Channel::Listening(_))),
             interval_us: cfg.pacing.interval_us,
         });
 
@@ -426,6 +429,7 @@ impl Engine {
             jitter_p99_us: p99,
             recent_intervals,
             target_desc: self.shared.target_desc.clone(),
+            waiting_for_client: self.shared.waiting_for_client.load(Ordering::Acquire),
             interval_us: self.shared.interval_us,
         }
     }
@@ -499,6 +503,7 @@ mod tests {
             }),
             jitter: Mutex::new(Jitter::default()),
             target_desc: String::new(),
+            waiting_for_client: AtomicBool::new(false),
             interval_us: 0,
         };
         for _ in 0..RECENT_CAP + 1 {
