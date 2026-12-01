@@ -20,9 +20,10 @@ import {
   type SentFrame,
   type TargetConfig,
 } from "./api";
-import { restoreConfig } from "./session";
+import { restoreConfig, type ModeMemory } from "./session";
 
 interface AppStore {
+  memory: ModeMemory;
   file: FileInfo | null;
   setFile: (f: FileInfo | null) => void;
 
@@ -102,7 +103,22 @@ const newCondition = (kind: Condition["kind"]): Condition =>
  */
 const restored = restoreConfig();
 
+function rememberPrefix(memory: ModeMemory, previous: PrefixRule, next: PrefixRule): ModeMemory {
+  if (previous === next) return memory;
+  return {
+    ...memory,
+    prefix: previous.mode !== next.mode ? previous : memory.prefix,
+    customDelimiter: previous.mode === "fields" && previous.delimiter.kind === "custom"
+      ? previous.delimiter.value : memory.customDelimiter,
+  };
+}
+
+function rememberTarget(memory: ModeMemory, mode: TargetConfig["mode"]): ModeMemory {
+  return mode === "tcp" || mode === "tcpServer" ? { ...memory, tcpMode: mode } : memory;
+}
+
 export const useStore = create<AppStore>((set) => ({
+  memory: restored.memory ?? { tcpMode: restored.savedTargets?.tcpServer && !restored.savedTargets.tcp ? "tcpServer" : "tcp" },
   file: null,
   // 换了文件，缓存里的每一行都属于上一个文件，必须整体作废
   setFile: (file) =>
@@ -115,6 +131,7 @@ export const useStore = create<AppStore>((set) => ({
 
   setParse: (patch) =>
     set((s) => ({
+      memory: patch.prefix ? rememberPrefix(s.memory, s.parse.prefix, patch.prefix) : s.memory,
       parse: { ...s.parse, ...patch },
       previewVersion: s.previewVersion + 1,
     })),
@@ -122,8 +139,10 @@ export const useStore = create<AppStore>((set) => ({
   setPrefix: (patch) =>
     set((s) => {
       if (s.parse.prefix.mode !== "fields") return s;
+      const prefix = { ...s.parse.prefix, ...patch };
       return {
-        parse: { ...s.parse, prefix: { ...s.parse.prefix, ...patch } },
+        memory: rememberPrefix(s.memory, s.parse.prefix, prefix),
+        parse: { ...s.parse, prefix },
         previewVersion: s.previewVersion + 1,
       };
     }),
@@ -132,7 +151,7 @@ export const useStore = create<AppStore>((set) => ({
     set((s) => {
       if (s.parse.prefix.mode === mode) return s;
       const prefix: PrefixRule =
-        mode === "fields"
+        s.memory.prefix?.mode === mode ? s.memory.prefix : mode === "fields"
           ? {
               mode: "fields",
               delimiter: { kind: "whitespace" },
@@ -141,6 +160,7 @@ export const useStore = create<AppStore>((set) => ({
             }
           : { mode: "chars", skipChars: 0 };
       return {
+        memory: rememberPrefix(s.memory, s.parse.prefix, prefix),
         parse: { ...s.parse, prefix },
         previewVersion: s.previewVersion + 1,
       };
@@ -240,8 +260,9 @@ export const useStore = create<AppStore>((set) => ({
     set((s) => {
       if (s.target.mode === mode) return s;
       const savedTargets = { ...s.savedTargets, [s.target.mode]: s.target };
+      const memory = rememberTarget(s.memory, s.target.mode);
       const saved = savedTargets[mode];
-      if (saved?.mode === mode) return { target: saved, savedTargets };
+      if (saved?.mode === mode) return { target: saved, savedTargets, memory };
       const common = {
         bindAddr: s.target.bindAddr,
         bindPort: s.target.bindPort,
@@ -259,7 +280,7 @@ export const useStore = create<AppStore>((set) => ({
               loopback: true,
               ...common,
             };
-      return { target, savedTargets };
+      return { target, savedTargets, memory };
     }),
 
   pacing: restored.pacing,
@@ -288,6 +309,7 @@ export const useStore = create<AppStore>((set) => ({
 
   applyConfig: (c) =>
     set((s) => ({
+      memory: rememberTarget(rememberPrefix(s.memory, s.parse.prefix, c.parse.prefix), s.target.mode),
       parse: c.parse,
       filter: c.filter ?? { rules: [] },
       mutate: c.mutate ?? { rules: [] },

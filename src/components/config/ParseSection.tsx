@@ -7,6 +7,7 @@ export default function ParseSection() {
   const parse = useStore((s) => s.parse);
   const setParse = useStore((s) => s.setParse);
   const setPrefix = useStore((s) => s.setPrefix);
+  const customDelimiter = useStore((s) => s.memory.customDelimiter);
   const setPrefixMode = useStore((s) => s.setPrefixMode);
   const setSkipChars = useStore((s) => s.setSkipChars);
   const file = useStore((s) => s.file);
@@ -89,7 +90,7 @@ export default function ParseSection() {
                 setPrefix({
                   delimiter:
                     kind === "custom"
-                      ? { kind: "custom", value: "|" }
+                      ? { kind: "custom", value: customDelimiter ?? "|" }
                       : ({ kind } as Delimiter),
                 });
               }}

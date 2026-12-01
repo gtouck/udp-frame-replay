@@ -44,7 +44,7 @@ export default function Group({
         {name}
       </button>
       <Reasons id={id} />
-      {open && <div className="group-body">{children}</div>}
+      <div hidden={!open}><div className="group-body">{children}</div></div>
     </div>
   );
 }

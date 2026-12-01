@@ -8,6 +8,7 @@ export default function TargetSection() {
   const target = useStore((s) => s.target);
   const setTarget = useStore((s) => s.setTarget);
   const setTargetMode = useStore((s) => s.setTargetMode);
+  const lastTcpMode = useStore((s) => s.memory.tcpMode);
 
   const [ifaces, setIfaces] = useState<InterfaceInfo[]>([]);
   useEffect(() => {
@@ -25,7 +26,7 @@ export default function TargetSection() {
     <>
       <Segments
         value={server ? "tcp" : target.mode}
-        onChange={mode => { if (!(mode === "tcp" && tcp)) setTargetMode(mode); }}
+        onChange={mode => setTargetMode(mode === "tcp" ? (tcp ? target.mode : lastTcpMode ?? "tcp") : mode)}
         options={[
           { value: "unicast", label: "单播" },
           { value: "multicast", label: "组播" },

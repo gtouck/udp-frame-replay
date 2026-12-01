@@ -15,6 +15,7 @@ import {
   defaultParseConfig,
   defaultTargetConfig,
   type SendConfig,
+  type PrefixRule,
   type TargetConfig,
 } from "./api";
 
@@ -42,19 +43,25 @@ export const defaultConfig = (): SendConfig => ({
  * 那比丢配置严重得多。
  */
 type SavedTargets = Partial<Record<TargetConfig["mode"], TargetConfig>>;
-export function restoreConfig(): SendConfig & { savedTargets?: SavedTargets } {
+export interface ModeMemory {
+  tcpMode?: "tcp" | "tcpServer";
+  prefix?: PrefixRule;
+  customDelimiter?: string;
+}
+export function restoreConfig(): SendConfig & { savedTargets?: SavedTargets; memory?: ModeMemory } {
   const fallback = defaultConfig();
   try {
     const raw = localStorage.getItem(CONFIG_KEY);
     if (!raw) return fallback;
 
-    const saved = JSON.parse(raw) as { version?: number; config?: SendConfig; inactiveTarget?: TargetConfig; savedTargets?: SavedTargets };
+    const saved = JSON.parse(raw) as { version?: number; config?: SendConfig; inactiveTarget?: TargetConfig; savedTargets?: SavedTargets; memory?: ModeMemory };
     if (saved.version !== VERSION || !saved.config) return fallback;
 
     // 逐部分合并：快照里缺的部分用默认值补，多的部分忽略。
     // 这样新增一个配置项不必立刻升版本号作废所有人的快照。
     const c = saved.config;
     return {
+      memory: saved.memory,
       savedTargets: saved.savedTargets ?? (saved.inactiveTarget ? { [saved.inactiveTarget.mode]: saved.inactiveTarget } : {}),
       parse: { ...fallback.parse, ...c.parse },
       filter: { ...fallback.filter, ...c.filter },
@@ -67,9 +74,9 @@ export function restoreConfig(): SendConfig & { savedTargets?: SavedTargets } {
   }
 }
 
-export function persistConfig(config: SendConfig, savedTargets: SavedTargets) {
+export function persistConfig(config: SendConfig, savedTargets: SavedTargets, memory: ModeMemory) {
   try {
-    localStorage.setItem(CONFIG_KEY, JSON.stringify({ version: VERSION, config, savedTargets }));
+    localStorage.setItem(CONFIG_KEY, JSON.stringify({ version: VERSION, config, savedTargets, memory }));
   } catch {
     /* 隐私模式或配额满：记不住而已，不影响本次使用 */
   }

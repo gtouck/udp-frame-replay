@@ -93,3 +93,4 @@
 .rx-framing .input, .rx-framing .select { width:100px; }
 .rx-framing label:has(option[value="payload"]) select { width:145px; }
 .rx-framing small { color:var(--ink-dim); }
+.receiver[hidden] { display: none; }

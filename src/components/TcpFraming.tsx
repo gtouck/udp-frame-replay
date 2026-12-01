@@ -3,15 +3,18 @@ export type Framing =
   | { mode: "sync"; header: string }
   | { mode: "length"; offset: number; width: number; little: boolean; payload: boolean; adjustment: number };
 
-export default function TcpFraming({ rule, change }: { rule: Framing; change: (r: Framing) => void }) {
+export const initialFraming = {
+  fixed: {mode:"fixed", size:32},
+  sync: {mode:"sync", header:"AA 55"},
+  length: {mode:"length", offset:0, width:2, little:false, payload:true, adjustment:0},
+} satisfies Record<Framing["mode"], Framing>;
+
+export default function TcpFraming({ rule, change, selectMode }: {
+  rule: Framing; change: (r: Framing) => void; selectMode: (mode: Framing["mode"]) => void;
+}) {
   return <div className="rx-framing">
-    <label>拆帧方式<select className="select" value={rule.mode} onChange={e => {
-      switch(e.target.value) {
-        case "fixed": change({mode:"fixed",size:32}); break;
-        case "sync": change({mode:"sync",header:"AA 55"}); break;
-        case "length": change({mode:"length",offset:0,width:2,little:false,payload:true,adjustment:0}); break;
-      }
-    }}><option value="fixed">定长</option><option value="sync">同步头</option><option value="length">长度域</option></select></label>
+    <label>拆帧方式<select className="select" value={rule.mode} onChange={e => selectMode(e.target.value as Framing["mode"])}>
+      <option value="fixed">定长</option><option value="sync">同步头</option><option value="length">长度域</option></select></label>
     {rule.mode === "fixed" && <label>帧长（字节）<input className="input" type="number" min={1} max={1048576}
       value={rule.size} onChange={e=>change({...rule,size:Number(e.target.value)})}/></label>}
     {rule.mode === "sync" && <label>同步头（HEX）<input className="input" value={rule.header}

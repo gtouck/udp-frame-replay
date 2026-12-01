@@ -10,8 +10,8 @@ interface Page { start: number; total: number; rows: Row[] }
 interface Hit { index: number; id: number; offset: number }
 const H = 24, BYTE = 24, INFO = 398;
 const empty: Page = { start: 0, total: 0, rows: [] };
-export default function ReceiverHistory({ session, source, tick, preview, inspect }: {
-  session:number; source:string; tick:unknown; preview:boolean; inspect:(row:PacketInfo)=>void;
+export default function ReceiverHistory({ visible, session, source, tick, preview, inspect }: {
+  visible:boolean; session:number; source:string; tick:unknown; preview:boolean; inspect:(row:PacketInfo)=>void;
 }) {
   const columns = useRef<HTMLDivElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
@@ -29,7 +29,7 @@ export default function ReceiverHistory({ session, source, tick, preview, inspec
   const pulse=follow?tick:null;
   function measure() {
     const el=viewport.current;
-    if(!el)return;
+    if(!el || !el.clientHeight)return;
     if(columns.current) columns.current.scrollLeft=el.scrollLeft;
     const next={start:Math.max(0,Math.floor(el.scrollTop/H)-3),byte:Math.max(0,Math.floor((el.scrollLeft-INFO)/BYTE)-2),
       rows:Math.ceil(el.clientHeight/H)+7,bytes:Math.max(32,Math.ceil(el.clientWidth/BYTE)+4)};
@@ -38,13 +38,13 @@ export default function ReceiverHistory({ session, source, tick, preview, inspec
   useLayoutEffect(()=>{const el=viewport.current!;const observer=new ResizeObserver(measure);observer.observe(el);measure();return ()=>observer.disconnect();},[]);
   const start=follow?-1:window.start;
   useEffect(()=>{
-    if(!session)return;
+    if(!visible || !session)return;
     const token=++request.current;
     invoke<Page>("receiver_history_page",{session,source:source||null,start,count:window.rows,byteStart:window.byte,byteCount:window.bytes})
       .then(p=>{if(request.current===token){setByteStart(window.byte);setPage(p);setMaxLength(len=>Math.max(len,...p.rows.map(r=>r.length)));}})
       .catch(e=>{if(request.current===token)setNotice(String(e));});
     return ()=>{request.current++;};
-  },[session,source,start,window.rows,window.byte,window.bytes,pulse,refresh]);
+  },[visible,session,source,start,window.rows,window.byte,window.bytes,pulse,refresh]);
   useLayoutEffect(()=>{if(follow&&viewport.current)viewport.current.scrollTop=viewport.current.scrollHeight;},[follow,page]);
   useEffect(()=>()=>{searchToken.current++;},[]);
   function pause(){setFollow(false);}
