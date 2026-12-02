@@ -193,6 +193,78 @@ fn measure_replay_to_receiver() {
 
 #[test]
 #[ignore]
+fn compare_udp_tcp_frame_sizes() {
+    use crate::{
+        config::{SendConfig, TargetKind},
+        engine::Engine,
+        log::LogSink,
+        source::DataSource,
+    };
+    let ip = IpAddr::V4(Ipv4Addr::LOCALHOST);
+    for size in [64, 282, 512, 1024, 1472, 4096, 8192] {
+        let path = std::env::temp_dir().join(format!(
+            "frame-size-probe-{}-{size}.txt",
+            std::process::id()
+        ));
+        std::fs::write(&path, format!("{}\n", "AA ".repeat(size)).repeat(256)).unwrap();
+        let source = Arc::new(DataSource::open(&path).unwrap());
+        for trial in 1..=3 {
+            for tcp in [trial == 2, trial != 2] {
+                let mut r = Receiver::default();
+                r.start(
+                    ip,
+                    0,
+                    None,
+                    false,
+                    None,
+                    tcp.then_some(Framing::Fixed { size }),
+                    None,
+                )
+                .unwrap();
+                let port = r.data.lock().address.unwrap().port();
+                let host = ip.to_string();
+                let mut cfg = SendConfig::default();
+                cfg.target.kind = if tcp {
+                    TargetKind::Tcp { host, port }
+                } else {
+                    TargetKind::Unicast { host, port }
+                };
+                cfg.pacing.interval_us = 0;
+                cfg.pacing.repeat = true;
+                cfg.pacing.repeat_count = 512;
+                let start = Instant::now();
+                let e = Engine::start(source.clone(), cfg, Arc::new(LogSink::default())).unwrap();
+                while !e.is_finished() {
+                    thread::sleep(Duration::from_millis(1));
+                }
+                let tx_time = start.elapsed().as_secs_f64();
+                let s = e.snapshot();
+                e.shutdown();
+                let deadline = Instant::now() + Duration::from_secs(2);
+                let mut last_count = r.data.lock().packets;
+                let mut last_change = Instant::now();
+                while last_count < s.sent_frames && Instant::now() < deadline {
+                    thread::sleep(Duration::from_millis(1));
+                    let now = r.data.lock().packets;
+                    if now != last_count {
+                        last_count = now;
+                        last_change = Instant::now();
+                    }
+                }
+                let rx_time = last_change.duration_since(start).as_secs_f64();
+                r.stop();
+                let stats = r.data.lock();
+                eprintln!("SIZE size={size} tcp={tcp} trial={trial} tx={:.1} rx={:.1} kfps={:.2} sent={} received={} send_errors={} decode_errors={}",s.sent_bytes as f64*8e-6/tx_time,stats.bytes as f64*8e-6/rx_time,stats.packets as f64/rx_time/1000.,s.sent_frames,stats.packets,s.io_errors+s.refused+s.dropped_buffer_full,stats.decode_errors);
+                assert_eq!(stats.bytes, stats.packets * size as u64);
+            }
+        }
+        drop(source);
+        std::fs::remove_file(path).unwrap();
+    }
+}
+
+#[test]
+#[ignore]
 fn measure_udp_ceiling() {
     let ip = IpAddr::V4(Ipv4Addr::LOCALHOST);
     for (size, mbps, lanes) in [
