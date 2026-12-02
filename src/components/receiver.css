@@ -53,8 +53,16 @@
 .rx-history-row[data-selected="true"] { background:var(--current-bg); }
 .rx-history-meta { width:398px; flex:none; display:grid; grid-template-columns:65px 90px 115px 60px 68px; align-items:center; }
 .rx-history-meta span { overflow:hidden; text-overflow:ellipsis; padding-left:4px; }
-.rx-history-bytes { position:absolute; display:flex; align-items:center; }
-.rx-history-bytes span { width:24px; user-select:text; }
+.rx-history-bytes {
+  position:absolute;
+  white-space:pre;
+  /* 只调整字节之间的空格，两位 HEX 保持原始字形间距。 */
+  word-spacing:calc(24px - 3ch);
+  font-kerning:none;
+  font-variant-ligatures:none;
+  user-select:text;
+}
+.rx-history-bytes span { display:inline-block; vertical-align:top; }
 .rx-history-bytes [data-hit="true"] { background:var(--sig-replace); color:var(--screen); }
 
 .rx-tables .screen-head { min-height:34px; }

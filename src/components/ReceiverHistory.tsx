@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { formatClock, hex2 } from "../api";
+import { formatClock } from "../api";
+import { frameHex } from "../frameData";
 import type { PacketInfo } from "./PacketDetail";
 import OverlayScrollArea from "./OverlayScrollArea";
 import PreviewPanel from "./PreviewPanel";
@@ -10,6 +11,20 @@ interface Page { start: number; total: number; rows: Row[] }
 interface Hit { index: number; id: number; offset: number }
 const H = 24, BYTE = 24, INFO = 398;
 const empty: Page = { start: 0, total: 0, rows: [] };
+
+function historyHex(bytes: number[], byteStart: number, hitOffset: number, hitLength: number) {
+  const hex = frameHex(bytes);
+  const first = Math.max(0, hitOffset - byteStart);
+  const end = Math.min(bytes.length, hitOffset + hitLength - byteStart);
+  if (first >= end) return hex;
+
+  return <>
+    {first > 0 && <span style={{width:first*BYTE}}>{hex.slice(0,first*3)}</span>}
+    <span data-hit="true" style={{width:(end-first)*BYTE}}>{hex.slice(first*3,end*3)}</span>
+    {hex.slice(end*3)}
+  </>;
+}
+
 export default function ReceiverHistory({ visible, session, source, tick, preview, inspect }: {
   visible:boolean; session:number; source:string; tick:unknown; preview:boolean; inspect:(row:PacketInfo)=>void;
 }) {
@@ -27,6 +42,7 @@ export default function ReceiverHistory({ visible, session, source, tick, previe
   const [maxLength,setMaxLength]=useState(0);
   const [refresh,refreshPage]=useState(0);
   const pulse=follow?tick:null;
+  const hitLength=hit&&!query.trim().startsWith("#")?query.replace(/\s/g,"").length/2:0;
   function measure() {
     const el=viewport.current;
     if(!el || !el.clientHeight)return;
@@ -91,9 +107,9 @@ export default function ReceiverHistory({ visible, session, source, tick, previe
           <div className="rx-history-meta"><span>#{row.id}</span><span>{formatClock(row.at)}</span><span title={row.source}>{row.source}</span><span>{row.length} B</span>
             <button className="dump-expand rx-inspect" onPointerDown={e=>{if(e.button===0){pause();select(row.id);inspect(row);}}}
               onClick={e=>{if(e.detail===0)inspect(row);}}>查看完整包</button></div>
-          <div className="rx-history-bytes" style={{left:INFO+byteStart*BYTE}}>{row.bytes.map((b,j)=>{
-            const index=byteStart+j;return <span key={index} data-hit={hit?.id===row.id&&!query.trim().startsWith("#")&&index>=hit.offset&&index<hit.offset+query.replace(/\s/g,"").length/2}>{hex2(b)}</span>;
-          })}</div>
+          <div className="rx-history-bytes" style={{left:INFO+byteStart*BYTE}}>
+            {historyHex(row.bytes,byteStart,hit?.id===row.id?hit.offset:0,hit?.id===row.id?hitLength:0)}
+          </div>
         </div>)}
       </div>
     </OverlayScrollArea>
