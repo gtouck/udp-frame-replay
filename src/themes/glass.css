@@ -196,6 +196,39 @@
       & .analysis-table th { background: color-mix(in srgb, var(--glass-material) 95%, white); }
       & :is(.frame-columns, .frame-foot, .rx-search) { background: #ffffff24; }
       & .frame-body { background: var(--pane-reading); }
+      &.diagnostic-detail {
+        & :is(.probe-form, .probe-records) { background: transparent; box-shadow: none; }
+        & .probe-scroll { background: var(--pane-reading); }
+        & .screen-head { background: #ffffff24; }
+      }
+    }
+  }
+}
+
+/* 每个诊断面板只磨砂一次，表格在同一块玻璃上增加阅读底色。 */
+:root[data-theme="glass"] {
+  & .diagnostic-tabs { padding: 5px 8px; }
+  & :is(.diagnostic-tabs, .diagnostic-pane > .probe-form, .diagnostic-pane > .probe-records, .debug-config, .debug-log, .debug-composer) {
+    background: var(--glass-material);
+    border: 1px solid var(--seam);
+    border-radius: 10px;
+    box-shadow: var(--glass-rim);
+  }
+  & .probe-scroll th { background: color-mix(in srgb, var(--glass-material) 94%, white); }
+}
+@media not (prefers-reduced-transparency: reduce) {
+  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+    :root[data-theme="glass"] {
+      & :is(.diagnostic-tabs, .diagnostic-pane > .probe-form, .diagnostic-pane > .probe-records, .debug-config, .debug-log, .debug-composer) {
+        background: linear-gradient(145deg, #ffffff38, transparent 44%),
+          color-mix(in srgb, var(--glass-material) 51%, transparent);
+        -webkit-backdrop-filter: blur(14px) saturate(145%);
+        backdrop-filter: blur(14px) saturate(145%);
+        border-color: #ffffff88;
+        box-shadow: var(--glass-rim), 0 0 0 1px #25252a19;
+      }
+      & :is(.diagnostic-pane .probe-scroll, .debug-scroll) { background: color-mix(in srgb, var(--glass-material) 36%, transparent); }
+      & :is(.diagnostic-pane, .debug-log) .screen-head { background: #ffffff30; }
     }
   }
 }

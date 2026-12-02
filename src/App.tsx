@@ -1,6 +1,8 @@
 import { useState } from "react";
 import ReceiverView from "./components/ReceiverView";
-import ChromeBar from "./components/ChromeBar";
+import ChromeBar, {type ToolPage} from "./components/ChromeBar";
+import ProbeView from "./components/ProbeView";
+import DebugView from "./components/DebugView";
 import Workspace from "./layout/Workspace";
 import StatusBar from "./components/StatusBar";
 import { useEnginePolling } from "./useEnginePolling";
@@ -8,17 +10,19 @@ import { usePreflight } from "./usePreflight";
 import { useSessionPersist } from "./useSessionPersist";
 
 export default function App() {
-  const [receiving, setReceiving] = useState(false);
+  const [page, setPage] = useState<ToolPage>("send");
   useEnginePolling();
   usePreflight();
   useSessionPersist();
 
   return (
-    <div className="app workspace-app" data-receive-page={receiving}>
-      <ChromeBar receiving={receiving} onNavigate={setReceiving} />
+    <div className="app workspace-app" data-tool={page}>
+      <ChromeBar page={page} onNavigate={setPage} />
       <Workspace />
       <StatusBar />
-      <ReceiverView visible={receiving} />
+      <ReceiverView visible={page === "receive"} />
+      <ProbeView visible={page === "probe"} />
+      <DebugView visible={page === "debug"} />
     </div>
   );
 }

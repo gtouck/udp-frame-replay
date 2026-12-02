@@ -1,0 +1,29 @@
+.probe-view { grid-area:2 / 1 / -1 / -1; min-height:0; display:flex; flex-direction:column; padding:10px; gap:10px; }
+.probe-view[hidden] { display:none; }
+.probe-form,.probe-records { background:var(--chrome); border:1px solid var(--seam); border-radius:var(--r); }
+.probe-form { padding:12px; }
+.probe-form fieldset { border:0; padding:0; margin:0; display:flex; align-items:end; gap:10px; flex-wrap:wrap; }
+.probe-form legend { padding:0 0 10px; font:600 13px var(--font-label); }
+.probe-form label { display:grid; gap:4px; color:var(--ink-dim); font:12px var(--font-label); }
+.probe-form input { width:19em; }
+.probe-form input[type=number] { width:8em; }
+.probe-records { display:flex; flex-direction:column; overflow:hidden; min-height:0; }
+.probe-records .screen-head { display:flex; align-items:center; justify-content:space-between; }
+.probe-scroll { overflow:auto; background:var(--screen); font:12px var(--font-data); }
+.probe-scroll table { border-collapse:collapse; width:100%; }
+.probe-scroll :is(th,td) { padding:7px 10px; text-align:left; border-bottom:1px solid var(--row-divider); }
+.probe-scroll th { position:sticky; top:0; background:var(--chrome-hi); }
+.probe-scroll td:not(:last-child) { white-space:nowrap; }
+.probe-scroll [data-success=true] { color:var(--sig-live); }
+.probe-scroll [data-success=false] { color:var(--sig-error); }
+.probe-scroll p { padding:10px; color:var(--ink-dim); font-family:var(--font-label); }
+.diagnostic-tabs,.diagnostic-summary { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.diagnostic-pane { display:flex; flex-direction:column; gap:10px; min-height:0; }
+.diagnostic-pane[hidden] { display:none; }
+.diagnostic-summary { padding:6px 10px; color:var(--ink-dim); font:12px var(--font-ui); }
+.probe-form .port-toggle { display:flex; align-items:center; min-height:26px; }
+.port-toggle input { width:auto; }
+.probe-form .select { max-width:min(38ch,100%); }
+.probe-form p[role=alert] { color:var(--sig-error); }
+.frame-dialog.diagnostic-detail { height:fit-content; max-height:calc(100vh - 32px); }
+.diagnostic-detail .probe-form,.diagnostic-detail .probe-records { border:0; }

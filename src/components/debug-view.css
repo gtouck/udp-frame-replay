@@ -1,0 +1,56 @@
+.debug-view {grid-area:2 / 1 / -1 / -1;display:grid;grid-template-columns:clamp(220px,19vw,270px) minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;gap:6px;padding:6px;min-height:0;}
+.debug-view[data-collapsed=true] {grid-template-columns:30px minmax(0,1fr);}
+.debug-view[hidden],.debug-settings[hidden]{display:none;}
+.debug-config,.debug-log,.debug-composer{border:1px solid var(--seam);border-radius:var(--r);background:var(--chrome);min-width:0;}
+.debug-config{position:relative;overflow:hidden;min-height:0;}
+.debug-settings-scroll { height:100%; }
+.debug-view[data-collapsed=true] .debug-settings-scroll { display:none; }
+.debug-settings-head,.debug-file-picker { display:flex;align-items:center;gap:8px;min-width:0; }
+.debug-settings-head { justify-content:space-between; }
+.debug-file-picker .btn { flex:none; }
+.debug-file-picker span { min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink-dim); }
+.debug-config .debug-collapse{position:absolute;top:5px;right:4px;width:21px;padding:0;}
+.debug-settings section{padding:10px 12px 12px;border-bottom:1px solid var(--seam);display:grid;gap:8px;}
+.debug-settings section:last-child{border-bottom:0;}
+.debug-settings h2{font:600 13px var(--font-label);color:var(--ink-bright);margin:0;}
+.debug-fields{display:grid;gap:7px;}
+.debug-fields label,.debug-field{display:grid;grid-template-columns:5.6em minmax(0,1fr);align-items:center;gap:5px;font:12px var(--font-label);}
+.debug-config :is(.input,.select){min-width:0;width:100%;box-sizing:border-box;}
+.debug-check{display:flex;align-items:center;gap:6px;font:12px var(--font-label);}
+.debug-check input{margin:0;}
+.debug-config .segments{justify-self:stretch;display:flex;}
+.debug-config .segment{flex:1;white-space:nowrap;}
+.debug-work{display:grid;min-width:0;min-height:0;}
+.debug-log,.debug-composer{min-height:0;display:flex;flex-direction:column;overflow:hidden;}
+.debug-view .screen-head,.debug-actions,.debug-status{display:flex;align-items:center;gap:6px 10px;}
+.debug-view .screen-head{justify-content:space-between;flex:none;min-height:32px;}
+.debug-actions .select{width:auto;max-width:14em;min-width:6em;}
+.debug-composer .screen-head{flex-wrap:wrap;}
+.debug-composer .debug-actions{margin-inline-start:auto;flex-wrap:wrap;}
+.debug-send-connection{display:flex;flex:1 1 15rem;align-items:center;gap:6px;min-width:0;white-space:nowrap;font:12px var(--font-label);}
+.debug-send-connection .select{flex:1;min-width:0;max-width:30rem;text-overflow:ellipsis;}
+.debug-scroll{overflow:auto;overflow-anchor:none;min-height:0;flex:1;background:var(--screen);font:12px var(--font-data);}
+.debug-line{display:grid;grid-template-columns:max-content max-content 1fr;gap:3px 10px;align-items:baseline;padding:6px 10px;border-bottom:1px solid var(--row-divider);}
+.debug-line time,.debug-line > span,.debug-scroll p{color:var(--ink-dim);}
+.debug-line .rx-link{justify-self:start;}
+.debug-scroll p{padding:0 10px;}
+.debug-line [data-kind=RX]{color:var(--sig-live);}
+.debug-line [data-kind=TX]{color:var(--sig-compute);}
+.debug-bytes,.debug-note{grid-column:1/-1;}
+.debug-bytes{font:inherit;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;background:transparent;border:0;color:inherit;padding:0;cursor:pointer;}
+.debug-scroll[data-wrap=false] .debug-bytes{white-space:pre;}
+.debug-scroll[data-meta=false] .debug-line > :is(time,b,.rx-link,span:not(.debug-note)){display:none;}
+.debug-bytes:hover{text-decoration:underline;}
+.debug-editor{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;padding:6px;min-height:0;flex:1;}
+.debug-editor textarea.input{width:100%;height:100%;min-height:0;resize:none;box-sizing:border-box;font:13px/1.5 var(--font-data);}
+.debug-editor .btn{align-self:stretch;height:auto;padding-inline:16px;}
+.debug-status{grid-column:1/-1;min-height:23px;padding:0 6px;font:12px var(--font-label);}
+.debug-status > :last-child{margin-left:auto;}
+.debug-status [role=alert]{color:var(--sig-error);}
+.debug-extra { padding:8px 12px; border-bottom:1px solid var(--seam); font:12px var(--font-label); }
+.debug-extra summary { cursor:pointer; font-weight:600; }
+.debug-extra > div,.debug-extra label { display:grid; gap:5px; min-width:0; }
+.debug-extra > div { margin-top:8px; }
+.debug-extra input,.debug-path { max-width:100%; min-width:0; }
+.debug-path { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--ink-dim); }
+.debug-frame-options{border:0;margin:0;padding:0;min-width:0}

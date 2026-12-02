@@ -189,6 +189,18 @@
                 { name: "lo0", ip: "127.0.0.1", isLoopback: true },
               ];
 
+            case "debug_addresses": return [["示例网卡","192.168.1.42"],["回环","127.0.0.1"],["回环","::1"]];
+            case "debug_view": return {generation:0,live:false,repeat:false,recording:false,responding:false,local:"",peers:[],tx:0,rx:0,first:0,lines:[]};
+            case "debug_open": throw new Error("请在桌面程序中打开网络调试会话");
+            case "scan_adapters": return [{name:"示例网卡",ip:"192.168.1.42",cidr:"192.168.1.0/24"}];
+            case "scan_plan":
+              if(args.cidr!=="192.168.1.0/24") throw new Error("浏览器预览使用固定的示例网段");
+              return {first:3232235777,last:3232236030};
+            case "scan_batch":
+              return [1,42,73].filter(n=>3232235776+n>=args.first && 3232235776+n<args.first+16)
+                .map(n=>({ip:"192.168.1."+n,mac:"",evidence:"示例记录",at:Date.now()}));
+            case "local_ports": return [{protocol:"TCP",address:"127.0.0.1",port:9000,state:"LISTEN",pid:1234,process:"示例进程",remote:""}];
+            case "probe_target": throw new Error("请在桌面程序中运行连通性检查");
             case "receiver_history_page": return {rows:[],total:0,start:0};
             case "receiver_history_find": return null;
             case "receiver_status": return receiver;

@@ -1,4 +1,4 @@
-.app[data-receive-page="true"] > :is(.desktop-workspace, .status) { display: none; }
+.app:not([data-tool="send"]) > :is(.desktop-workspace, .status) { display: none; }
 .receiver {
   grid-area: 2 / 1 / -1 / -1;
   display: grid;

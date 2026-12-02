@@ -24,9 +24,11 @@ const cut = (p: string) => Math.max(p.lastIndexOf("/"), p.lastIndexOf("\\"));
 const dirOf = (p: string) => (cut(p) < 0 ? "" : p.slice(0, cut(p) + 1));
 const baseOf = (p: string) => (cut(p) < 0 ? p : p.slice(cut(p) + 1));
 
-export default function ChromeBar({ receiving, onNavigate }: {
-  receiving: boolean;
-  onNavigate: (receiving: boolean) => void;
+const pages = { send: "回放发送", receive: "接收监测", probe: "网络诊断", debug: "网络调试" } as const;
+export type ToolPage = keyof typeof pages;
+export default function ChromeBar({ page, onNavigate }: {
+  page: ToolPage;
+  onNavigate: (page: ToolPage) => void;
 }) {
   const file = useStore((s) => s.file);
   const setFile = useStore((s) => s.setFile);
@@ -127,14 +129,13 @@ export default function ChromeBar({ receiving, onNavigate }: {
         data-tauri-drag-region
       />
       <nav className="bar-title segments" aria-label="工具">
-        <button className="segment" aria-pressed={!receiving} onClick={() => onNavigate(false)}>回放发送</button>
-        <button className="segment" aria-pressed={receiving} onClick={() => onNavigate(true)}>接收监测</button>
+        {(Object.keys(pages) as ToolPage[]).map(key => <button key={key} className="segment" aria-pressed={page===key} onClick={() => onNavigate(key)}>{pages[key]}</button>)}
       </nav>
       <span className="bar-version" data-tauri-drag-region>
         v{appVersion}
       </span>
 
-      {receiving ? <span className="bar-path" data-tauri-drag-region>接收监测</span> : <>
+      {page !== "send" ? <span className="bar-path" data-tauri-drag-region /> : <>
       <span
         className="bar-path"
         data-empty={file ? undefined : "true"}

@@ -1,0 +1,16 @@
+.debug-send-preview {
+  min-width: 0;
+  padding: 4px 8px;
+  border-top: 1px solid var(--seam);
+  font: 12px var(--font-label);
+  color: var(--ink-dim);
+}
+.debug-send-preview-head, .debug-send-preview-bytes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+}
+.debug-send-target { overflow-wrap: anywhere; }
+.debug-send-preview code { color: var(--ink-bright); font-family: var(--font-mono); }
+.debug-send-preview [role="status"] { color: var(--danger, var(--ink-bright)); }

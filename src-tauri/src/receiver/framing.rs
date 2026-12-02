@@ -21,7 +21,7 @@ pub enum Framing {
 }
 
 #[derive(Clone)]
-pub(super) enum Rule {
+pub(crate) enum Rule {
     Fixed(usize),
     Sync(Vec<u8>),
     Length {
@@ -33,7 +33,7 @@ pub(super) enum Rule {
 }
 
 impl Framing {
-    pub(super) fn compile(&self) -> Result<Rule, String> {
+    pub(crate) fn compile(&self) -> Result<Rule, String> {
         match self {
             Self::Fixed { size } if (1..=MAX_FRAME).contains(size) => Ok(Rule::Fixed(*size)),
             Self::Fixed { .. } => Err("定长应为 1 至 1048576 字节".into()),
@@ -71,12 +71,16 @@ impl Framing {
 }
 
 #[derive(Default)]
-pub(super) struct Decoder {
+pub(crate) struct Decoder {
     pending: Vec<u8>,
     aligned: bool,
     searched: usize,
 }
 impl Decoder {
+    pub(crate) fn pending_bytes(&self) -> &[u8] {
+        &self.pending
+    }
+
     pub fn feed(
         &mut self,
         rule: &Rule,

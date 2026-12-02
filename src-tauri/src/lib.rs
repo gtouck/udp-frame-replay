@@ -11,6 +11,10 @@ pub mod preflight;
 pub mod source;
 
 mod commands;
+mod probe;
+mod debug_net;
+mod lan;
+mod ports;
 mod analysis;
 mod receiver;
 mod rates;
@@ -23,6 +27,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(AppState::default())
+        .manage(std::sync::Arc::new(debug_net::Debugger::default()))
         .manage(analysis::Analysis::default())
         .manage(parking_lot::Mutex::new(receiver::Receiver::default()))
         // 窗口在这儿建而不是让 Tauri 照配置自动建（`"create": false`），
@@ -59,6 +64,21 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            debug_net::debug_open,
+            debug_net::debug_addresses,
+            debug_net::debug_capture,
+            debug_net::debug_archive_set,
+            debug_net::archive::debug_archive_page,
+            debug_net::debug_reply_rule,
+            debug_net::debug_close,
+            debug_net::debug_send,
+            debug_net::debug_view,
+            debug_net::debug_stop_repeat,
+            probe::probe_target,
+            lan::scan_adapters,
+            lan::scan_plan,
+            lan::scan_batch,
+            ports::local_ports,
             analysis::analysis_open,
             analysis::analysis_close,
             analysis::analysis_view,
