@@ -1,4 +1,5 @@
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { defaultRangeExtractor, useVirtualizer, type Range } from "@tanstack/react-virtual";
 import { formatClock } from "../api";
 import { copyText } from "../clipboard";
 import OverlayScrollArea from "./OverlayScrollArea";
@@ -103,9 +104,25 @@ function SessionTranscript({ lines, gap, display = "hex", wrap = true, metadata 
   const [format, setFormat] = useState<Format>("hex");
   const [query, setQuery] = useState("");
   const viewport = useRef<HTMLDivElement>(null);
-  const follow = useRef(true);
+  const [selection, setSelection] = useState<{
+    lines: readonly DebugRecord[]; first: number; last: number; dragging: boolean;
+  } | null>(null);
+  const dragging = useRef(false);
+  const resumeFollow = useRef(true);
   const lastCleared = useRef(0);
-  const source = frozen?.lines ?? lines;
+  const held = selection?.lines;
+  const extending = selection?.dragging;
+  const source = useMemo(() => {
+    if (frozen) return frozen.lines;
+    if (!held?.length || held === lines) return lines;
+    if (extending || !lines.length) return held;
+    // 拖选结束后继续显示新包，仅在选区存在期间保留已被实时缓冲覆盖的前缀。
+    const firstLive = lines[0].id;
+    if (held[0].id >= firstLive) return lines;
+    const overlap = held.findIndex(line => line.id >= firstLive);
+    const expired = overlap < 0 ? held.length : overlap;
+    return [...held.slice(0, expired), ...lines];
+  }, [frozen, held, extending, lines]);
   const latest = lines[lines.length - 1]?.id ?? lastCleared.current;
   const connections = useMemo(() => {
     const options = new Map<string, string>();
@@ -139,21 +156,81 @@ function SessionTranscript({ lines, gap, display = "hex", wrap = true, metadata 
     return matchesContent(line);
   }), [source, kind, hideRx, connection, matchesContent]);
 
+  // 原生选区依赖连续的 DOM 节点。拖选时扩展到视口，松手后只保留选区及可见行。
+  const first = selection?.first;
+  const last = selection?.last;
+  const rangeExtractor = useCallback((range: Range) => {
+    const visibleRows = defaultRangeExtractor(range);
+    if (first == null || last == null) return visibleRows;
+    const indices = new Set(visibleRows);
+    const from = extending ? Math.min(first, range.startIndex) : first;
+    const to = extending ? Math.max(last, range.endIndex) : last;
+    for (let i = from; i <= Math.min(to, range.count - 1); i++) indices.add(i);
+    return Array.from(indices).sort((a, b) => a - b);
+  }, [first, last, extending]);
+  const getItemKey = useCallback((index: number) => filtered[index].id, [filtered]);
+  const virtual = useVirtualizer({
+    count: filtered.length, getItemKey, getScrollElement: () => viewport.current,
+    estimateSize: () => 72, overscan: 3, rangeExtractor,
+    anchorTo: "end", followOnAppend: visible && !frozen && !selection,
+    scrollEndThreshold: 8,
+  });
   useEffect(() => {
-    if (visible && !frozen && follow.current && viewport.current) {
-      viewport.current.scrollTop = viewport.current.scrollHeight;
+    // 记录覆盖后，虚拟列表仍按 id 缓存旧行高。分批回收，限制长时间运行的内存。
+    const sizes = virtual.itemSizeCache;
+    if (sizes.size <= source.length + 256) return;
+    const retained = new Set(source.map(line => line.id));
+    for (const id of sizes.keys()) if (!retained.has(Number(id))) sizes.delete(id);
+  }, [source, virtual]);
+
+  useLayoutEffect(() => {
+    if (visible && !frozen && !selection && resumeFollow.current && filtered.length) {
+      resumeFollow.current = false;
+      virtual.scrollToEnd();
     }
-  }, [filtered, frozen, visible]);
+  }, [filtered, frozen, visible, selection, virtual]);
+
+  useEffect(() => {
+    function syncSelection() {
+      const native = window.getSelection();
+      const indexOf = (node: Node | null | undefined) => {
+        const el = node instanceof Element ? node : node?.parentElement;
+        const row = el?.closest<HTMLElement>("[data-index]");
+        return row && viewport.current?.contains(row) ? Number(row.dataset.index) : undefined;
+      };
+      const a = indexOf(native?.anchorNode);
+      const b = indexOf(native?.focusNode);
+      if (a != null && b != null && !native?.isCollapsed) {
+        const first = Math.min(a, b), last = Math.max(a, b), active = dragging.current;
+        setSelection(prev => prev?.first === first && prev.last === last && prev.dragging === active
+          ? prev : { lines: prev?.lines ?? source, first, last, dragging: active });
+      } else if (!dragging.current) setSelection(null);
+    }
+    function finish() { dragging.current = false; syncSelection(); }
+    document.addEventListener("selectionchange", syncSelection);
+    window.addEventListener("pointerup", finish);
+    window.addEventListener("pointercancel", finish);
+    return () => {
+      document.removeEventListener("selectionchange", syncSelection);
+      window.removeEventListener("pointerup", finish);
+      window.removeEventListener("pointercancel", finish);
+    };
+  }, [source]);
 
   function togglePause() {
-    if (frozen) { follow.current = true; setFrozen(null); }
-    else setFrozen({ lines, last: latest });
+    if (frozen) {
+      setSelection(null);
+      resumeFollow.current = true;
+      setFrozen(null);
+    }
+    else setFrozen({ lines: source, last: latest });
   }
   function clear() {
+    setSelection(null);
     lastCleared.current = latest;
     if (frozen) setFrozen({ lines: [], last: latest });
     setConnection("");
-    follow.current = true;
+    resumeFollow.current = true;
     onClear();
   }
 
@@ -181,12 +258,23 @@ function SessionTranscript({ lines, gap, display = "hex", wrap = true, metadata 
       {gap > 0 && <span>历史记录缺口 {gap} 条（显示缓冲区覆盖）</span>}
       {frozen && <span>已暂停 · 新增 {Math.max(0, latest - frozen.last)} 条</span>}
     </div>}
-    <OverlayScrollArea className="transcript-list" label="通信记录列表" ref={viewport} onScroll={event => {
-      const element = event.currentTarget;
-      follow.current = element.scrollHeight - element.scrollTop - element.clientHeight < 8;
-    }}>
-      <div className="debug-scroll transcript-rows" data-wrap={wrap} data-meta={metadata}>
-        {filtered.map(line => <RecordRow key={line.id} line={line} display={display} onLoad={onLoad} onSetUdpTarget={onSetUdpTarget} />)}
+    <OverlayScrollArea className="transcript-list" label="通信记录列表" ref={viewport}>
+      <div className="debug-scroll transcript-rows" data-wrap={wrap} data-meta={metadata}
+        style={{ height: virtual.getTotalSize() || undefined }}
+        onPointerDown={event => {
+          const target = event.target;
+          if (event.button !== 0 || !(target instanceof Element) || target.closest("button")) return;
+          const row = target.closest<HTMLElement>("[data-index]");
+          if (!row) return;
+          dragging.current = true;
+          const index = Number(row.dataset.index);
+          setSelection({ lines: source, first: index, last: index, dragging: true });
+        }}>
+        {virtual.getVirtualItems().map(item =>
+          <div className="transcript-item" key={item.key} data-index={item.index} ref={virtual.measureElement}
+            style={{ transform: `translateY(${item.start}px)` }}>
+            <RecordRow line={filtered[item.index]} display={display} onLoad={onLoad} onSetUdpTarget={onSetUdpTarget} />
+          </div>)}
         {!filtered.length && <p>{invalid ? "请输入成对的十六进制字节。" : source.length ? "没有符合筛选条件的记录。" : "暂无通信记录。"}</p>}
       </div>
     </OverlayScrollArea>

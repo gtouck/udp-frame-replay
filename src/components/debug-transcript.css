@@ -11,7 +11,8 @@
 .transcript-toolbar .transcript-query { width: 11em; min-width: 6em; flex: 1 1 8em; }
 .transcript-list { flex: 1; background: var(--screen); }
 .transcript-list .overlay-scroll-viewport { overflow-anchor: none; }
-.transcript-list .transcript-rows { overflow: visible; }
+.transcript-list .transcript-rows { position: relative; overflow: visible; }
+.transcript-item { position: absolute; top: 0; left: 0; width: 100%; }
 .transcript-rows .debug-line > span { overflow-wrap: anywhere; }
 .transcript-rows .debug-line { grid-template-columns: auto auto minmax(0,1fr) auto; }
 .transcript-row-actions { grid-column: 4; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px; }
