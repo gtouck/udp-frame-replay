@@ -12,6 +12,7 @@ pub mod source;
 
 mod commands;
 mod receiver;
+mod rates;
 mod state;
 
 use state::AppState;
@@ -59,6 +60,8 @@ pub fn run() {
             receiver::start_receiver,
             receiver::stop_receiver,
             receiver::receiver_status,
+            receiver::receiver_rates,
+            commands::sender_rates,
             receiver::receiver_history_page,
             receiver::receiver_history_find,
             receiver::receiver_packet,

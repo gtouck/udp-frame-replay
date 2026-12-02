@@ -1,0 +1,20 @@
+.rate-trigger { flex: none; white-space: nowrap; }
+.rx-stats .rate-trigger { margin-inline-start: 6px; }
+.rate-content { padding: 10px 14px; display: grid; gap: 5px; overflow: auto; }
+.rate-empty, .rate-content p { margin: 0; font: 12px/1.6 var(--font-label); }
+.rate-empty, .rate-readout time { color: var(--ink-dim); }
+.rate-readout { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 14px; }
+.rate-readout strong { color: var(--ink-bright); font-size: 15px; }
+.rate-readout small { font-size: 11px; font-weight: normal; }
+.rate-axis + .rate-readout { border-top: 1px solid var(--seam); padding-top: 6px; margin-top: 2px; }
+.rate-axis, .rate-content output { font: 12px var(--font-data); font-variant-numeric: tabular-nums; }
+.rate-axis { display: flex; justify-content: space-between; color: var(--ink-dim); }
+.rate-plot { position: relative; height: clamp(80px, 16vh, 132px); background: var(--screen); cursor: crosshair; }
+.rate-plot svg { width: 100%; height: 100%; overflow: visible; }
+.rate-plot line, .rate-plot polyline { vector-effect: non-scaling-stroke; fill: none; }
+.rate-plot line { stroke: var(--seam); }
+.rate-plot .rate-guide { stroke: var(--ink-dim); stroke-dasharray: 3 4; }
+.rate-plot polyline { stroke: var(--sig-live); stroke-width: 2; }
+.rate-plot i { position: absolute; width: 7px; height: 7px; border-radius: 50%; background: var(--sig-live); transform: translate(-50%, -50%); pointer-events: none; }
+.frame-dialog.rate-dialog { width: min(560px, calc(100vw - 24px)); height: fit-content; max-height: calc(100vh - 24px); }
+.frame-dialog.rate-compact { width: min(340px, calc(100vw - 24px)); }

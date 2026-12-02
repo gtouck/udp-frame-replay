@@ -225,6 +225,7 @@ fn start_engine(config: SendConfig, state: &AppState) -> Result<(), String> {
             msg
         })?;
 
+    *state.sender_rates.lock() = engine.rate_history();
     *slot = Some(engine);
     state.stopped_frames.lock().clear();
     Ok(())
@@ -258,6 +259,11 @@ pub fn stop_send(state: State<'_, AppState>) {
     if let Some(e) = engine.take() {
         *state.stopped_frames.lock() = e.shutdown();
     }
+}
+
+#[tauri::command]
+pub fn sender_rates(state: State<'_, AppState>) -> crate::rates::History {
+    state.sender_rates.lock().lock().clone()
 }
 
 #[tauri::command]

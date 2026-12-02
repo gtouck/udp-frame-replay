@@ -121,6 +121,7 @@ impl Snapshot {
 
 #[derive(Default)]
 pub struct Receiver {
+    rates: crate::rates::Shared,
     data: Arc<Mutex<Snapshot>>,
     stop: Arc<AtomicBool>,
     worker: Option<JoinHandle<()>>,
@@ -209,13 +210,16 @@ impl Receiver {
         let active_log = Arc::clone(&log);
         self.stop.store(false, Ordering::Release);
         let stop = Arc::clone(&self.stop);
+        let rates = crate::rates::Shared::default();
+        let sampler = crate::rates::Sampler::new(rates.clone());
         self.worker = Some(
             thread::Builder::new()
                 .name("network-receiver".into())
-                .spawn(move || receive(input, shared, stop, active_log, clients))
+                .spawn(move || receive(input, shared, stop, active_log, clients, sampler))
                 .map_err(|e| e.to_string())?,
         );
         self.data = data;
+        self.rates = rates;
         self.log = log;
         self.history = history;
         Ok(())
@@ -289,6 +293,7 @@ fn receive(
     stop: Arc<AtomicBool>,
     log: Arc<Mutex<Option<Recording>>>,
     mut clients: Vec<tcp::Client>,
+    mut sampler: crate::rates::Sampler,
 ) {
     let mut buffer = [0; 65536];
     #[cfg(any(windows, target_os = "macos"))]
@@ -341,6 +346,7 @@ fn receive(
         let elapsed = start.elapsed().as_secs_f64();
         if elapsed >= 1.0 {
             let mut s = data.lock();
+            sampler.sample(s.bytes, s.packets, false);
             s.mbps = (s.bytes - bytes) as f64 * 8.0 / elapsed / 1_000_000.0;
             s.pps = (s.packets - packets) as f64 / elapsed;
             for source in s.sources.values_mut() {
@@ -349,6 +355,10 @@ fn receive(
             s.other.update_rate(elapsed);
             (start, packets, bytes) = (Instant::now(), s.packets, s.bytes);
         }
+    }
+    {
+        let s = data.lock();
+        sampler.sample(s.bytes, s.packets, true);
     }
     let mut log = log.lock();
     log.take();
@@ -438,6 +448,11 @@ pub async fn start_receiver(
 #[tauri::command]
 pub fn stop_receiver(state: tauri::State<'_, Mutex<Receiver>>) {
     state.lock().stop();
+}
+
+#[tauri::command]
+pub fn receiver_rates(state: tauri::State<'_, Mutex<Receiver>>) -> crate::rates::History {
+    state.lock().rates.lock().clone()
 }
 
 #[tauri::command]

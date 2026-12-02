@@ -42,6 +42,19 @@
 
       // ── 模拟中的发送任务 ──────────────────────────────────
       let run = null;
+      const rateSessions = {};
+      function previewRates(key) {
+        const session = rateSessions[key];
+        if (!session) return {started:false, finished:false, points:[]};
+        const end = session.end ?? Date.now();
+        const count = Math.floor((end - session.start) / 1000);
+        const points = [];
+        for (let i = Math.max(1, count - 299); i <= count; i++) {
+          points.push({at: session.start + i * 1000, fps: session.fps, mbps: session.fps * 0.000064});
+        }
+        if (session.end && !points.length) points.push({at:end, fps:session.fps, mbps:session.fps * 0.000064});
+        return {started:true, finished:!!session.end, points};
+      }
       const emptyReceiver = () => ({
         running: false, address: null, group: null, interface: null, error: null,
         packets: 0, bytes: 0, mbps: 0, pps: 0, sources: {}, recent: [],
@@ -179,7 +192,10 @@
             case "receiver_history_page": return {rows:[],total:0,start:0};
             case "receiver_history_find": return null;
             case "receiver_status": return receiver;
+            case "receiver_rates": return previewRates("receiver");
+            case "sender_rates": return previewRates("sender");
             case "start_receiver":
+              rateSessions.receiver = { start: Date.now(), fps: 0 };
               receiver = { ...emptyReceiver(), running: true, address: args.ip + ":" + args.port,
                 peer: args.peer ? args.peer + ":" + args.port : null, framing: args.framing ?? null, connections: 0, decodeErrors: 0, group: args.group, interface: args.group ? args.ip : null, session: receiver.session + 1,
                 previewEnabled: args.preview, recording: !!args.logPath, logPath: args.logPath };
@@ -187,6 +203,7 @@
             case "receiver_preview": receiver.previewEnabled = args.enabled; return null;
             case "receiver_recording": receiver.recording = !!args.path; receiver.logPath = args.path || receiver.logPath; return null;
             case "stop_receiver":
+              if (rateSessions.receiver) rateSessions.receiver.end = Date.now();
               receiver.running = false;
               receiver.recording = false;
               return null;
@@ -194,6 +211,7 @@
               frameCache.clear();
               const c = args.config;
               const t = c.target;
+              rateSessions.sender = { start: Date.now(), fps: c.pacing.mode === "bandwidth" ? c.pacing.targetKbps * 1000 / 64 : 12847 };
               run = {
                 state: "running",
                 sent: 0,
@@ -228,6 +246,7 @@
               if (run) run.sent += 1;
               return null;
             case "stop_send":
+              if (rateSessions.sender) rateSessions.sender.end = Date.now();
               if (run) addLog("info", `停止发送 · 共发出 ${run.sent} 帧`);
               run = null;
               return null;

@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import RateCurve from "./RateCurve";
 import { save } from "@tauri-apps/plugin-dialog";
 import { useEffect, useRef, useState } from "react";
 import { formatBytes, formatClock, formatCount, networkInterfaces, type InterfaceInfo } from "../api";
@@ -195,7 +196,7 @@ export default function ReceiverView({ visible }: { visible: boolean }) {
         ["载荷速率（Mbps）", Number((snapshot?.mbps ?? 0).toFixed(6)).toString()],
         ["累计载荷字节", formatCount(snapshot?.bytes ?? 0)],
         [snapshot?.framing ? "帧／秒" : "数据包／秒", formatCount(Math.round(snapshot?.pps ?? 0))],
-      ].map(([label, value]) => <div key={label}><span>{label}</span><strong>{value}</strong></div>)}
+      ].map(([label, value], i) => <div key={label}><span>{label}{i === 1 && <RateCurve direction="receiver" frameUnit={snapshot?.framing ? "帧/秒" : "包/秒"} />}</span><strong>{value}</strong></div>)}
     </section>
     <div className="rx-tables">
       <PreviewPanel title="来源明细" tools={<button className="btn btn-slim" disabled={!source} onClick={() => setSource("")}>全部来源</button>}>

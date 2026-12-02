@@ -2,6 +2,7 @@ import { useId } from "react";
 import { formatBytes, formatCount, formatRate, formatUs } from "../api";
 import { useStore } from "../store";
 import TimingTape from "./TimingTape";
+import RateCurve from "./RateCurve";
 
 const LAMP_TEXT = {
   idle: "空闲",
@@ -150,6 +151,7 @@ export default function StatusBar() {
         value={engine?.targetKbps ? `${Number(payloadMbps.toFixed(3))} Mbps` : engine ? `${formatRate(rate)}/s` : "—"}
         description={engine?.targetKbps ? "按成功发送的载荷字节数统计。" : "实测平均发送速率，每秒刷新一次，低速时统计窗口最长为 5 秒。"}
       />
+      <RateCurve direction="sender" />
       {engine && !engine.targetKbps && <TimingTape samples={engine.recentIntervals} targetUs={engine.intervalUs} />}
       <span className="status-secondary">
         {stats.map((item) => item.label === "抖动" && engine ? (

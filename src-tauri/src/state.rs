@@ -15,6 +15,7 @@ pub struct AppState {
     /// 即使界面上把文件关掉了，正在跑的任务也不该被抽掉底下的数据。
     pub source: RwLock<Option<Arc<DataSource>>>,
     pub engine: Mutex<Option<Engine>>,
+    pub sender_rates: Mutex<crate::rates::Shared>,
     /// 停止发送后仍允许查看和复制最后一批帧。
     pub stopped_frames: Mutex<Vec<SentFrame>>,
     pub log: Arc<LogSink>,

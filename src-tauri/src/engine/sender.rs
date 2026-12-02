@@ -26,7 +26,27 @@ const PAUSE_WAIT: Duration = Duration::from_millis(5);
 pub fn spawn(shared: Arc<Shared>, channel: Channel, pacing: PacingConfig) -> JoinHandle<()> {
     thread::Builder::new()
         .name("frame-sender".into())
-        .spawn(move || run(shared, channel, pacing))
+        .spawn(move || {
+            thread::scope(|scope| {
+                let mut sampler = crate::rates::Sampler::new(shared.rates.clone());
+                let stats = &shared.stats;
+                let (done, signal) = std::sync::mpsc::channel::<()>();
+                scope.spawn(move || loop {
+                    let finished = signal.recv_timeout(Duration::from_secs(1))
+                        != Err(std::sync::mpsc::RecvTimeoutError::Timeout);
+                    sampler.sample(
+                        stats.sent_bytes.load(Ordering::Relaxed),
+                        stats.sent_frames.load(Ordering::Relaxed),
+                        finished,
+                    );
+                    if finished {
+                        break;
+                    }
+                });
+                run(shared.clone(), channel, pacing);
+                drop(done);
+            })
+        })
         .expect("创建发送线程失败")
 }
 

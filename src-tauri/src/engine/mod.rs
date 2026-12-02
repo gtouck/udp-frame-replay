@@ -165,6 +165,7 @@ impl Jitter {
 }
 
 pub struct Shared {
+    pub rates: crate::rates::Shared,
     pub state: AtomicU8,
     /// 单步信用。暂停状态下每有一点信用，发送线程就放一帧出去。
     pub step_credits: AtomicI64,
@@ -270,6 +271,9 @@ pub struct Engine {
 }
 
 impl Engine {
+    pub(crate) fn rate_history(&self) -> crate::rates::Shared {
+        self.shared.rates.clone()
+    }
     /// 启动一次发送任务。
     pub fn start(
         source: Arc<DataSource>,
@@ -339,6 +343,7 @@ impl Engine {
         ));
 
         let shared = Arc::new(Shared {
+            rates: Default::default(),
             state: AtomicU8::new(S_RUNNING),
             step_credits: AtomicI64::new(0),
             producer_done: AtomicBool::new(false),
@@ -505,6 +510,7 @@ mod tests {
     #[test]
     fn recent_cache_keeps_complete_frames_with_bounded_memory() {
         let shared = Shared {
+            rates: Default::default(),
             state: AtomicU8::new(S_RUNNING),
             step_credits: AtomicI64::new(0),
             producer_done: AtomicBool::new(false),
