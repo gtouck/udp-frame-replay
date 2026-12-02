@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import RateCurve from "./RateCurve";
+import LogAnalysis from "./LogAnalysis";
 import { save } from "@tauri-apps/plugin-dialog";
 import { useEffect, useRef, useState } from "react";
 import { formatBytes, formatClock, formatCount, networkInterfaces, type InterfaceInfo } from "../api";
@@ -180,10 +181,13 @@ export default function ReceiverView({ visible }: { visible: boolean }) {
         <label>{client?"服务端端口":"端口"}<input className="input rx-port" type="number" min="1" max="65535" value={client?remotePort:port} onChange={e => client ? setRemotePort(e.target.value) : updateEndpoint(endpointKey, {port:e.target.value})} /></label>
         {protocol === "udp" && <label>组播地址<input className="input" placeholder="可选" value={group} onChange={e => setGroup(e.target.value)} /></label>}
       </fieldset>
+      <div className="rx-capture-actions">
       <button className="btn" data-primary={!running} data-danger={running} disabled={busy || !snapshot} onClick={toggle}>{client ? (running ? "断开连接" : "连接服务端") : (running ? "停止监听" : "开始监听")}</button>
       <label className="rx-check"><input type="checkbox" disabled={busy} checked={preview} onChange={e => void changeCapture("preview", e.target.checked)} />实时预览</label>
       {!!snapshot?.previewSkipped && <small title="预览写入队列已满。这些包已计入接收统计。">预览跳过 {formatCount(snapshot.previewSkipped)} 包</small>}
       <label className="rx-check"><input type="checkbox" disabled={busy} checked={!!logPath} onChange={e => void changeCapture("log", e.target.checked)} />保存文件</label>
+      <LogAnalysis recent={snapshot?.logged ? snapshot.logPath : null} />
+      </div>
       {protocol === "tcp" && <fieldset className="rx-frame-config" disabled={busy || running}><TcpFraming rule={framing} change={setFraming} selectMode={setFramingMode}/></fieldset>}
       {(logPath || snapshot?.logPath) && <div className="rx-logpath" title={logPath || snapshot?.logPath || ""}>
         {snapshot?.recording ? "正在录制" : logPath && !running ? "录制文件" : "上次录制"} · {logPath || snapshot?.logPath}

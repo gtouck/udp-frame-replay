@@ -29,7 +29,9 @@
 .rx-footer { align-items: center; padding: 5px 12px; border-top: 1px solid var(--seam); font: 12px var(--font-data); }
 .rx-footer b { font-family: var(--font-ui); }
 .rx-footer span { margin-left: auto; }
-.rx-controls .rx-check { display: flex; align-items: center; padding-bottom: 5px; }
+.rx-capture-actions { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; max-width:100%; }
+.rx-controls .rx-check { display:inline-flex; align-items:center; min-height:26px; }
+.rx-capture-actions .rx-check input { margin:0; }
 .rx-check input { width: auto; accent-color: var(--sig-compute); }
 .rx-logpath { flex-basis: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-dim); font: 12px var(--font-ui); }
 .rx-link { color: var(--sig-compute); border: 0; padding: 0; background: transparent; cursor: pointer; font: inherit; }

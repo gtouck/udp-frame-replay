@@ -11,6 +11,7 @@ pub mod preflight;
 pub mod source;
 
 mod commands;
+mod analysis;
 mod receiver;
 mod rates;
 mod state;
@@ -22,6 +23,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(AppState::default())
+        .manage(analysis::Analysis::default())
         .manage(parking_lot::Mutex::new(receiver::Receiver::default()))
         // 窗口在这儿建而不是让 Tauri 照配置自动建（`"create": false`），
         // Webview 的数据目录和 Windows 的界面效果需要在建窗口前指定。
@@ -57,6 +59,13 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            analysis::analysis_open,
+            analysis::analysis_close,
+            analysis::analysis_view,
+            analysis::analysis_second,
+            analysis::analysis_page,
+            analysis::analysis_packet,
+            analysis::analysis_anomaly,
             receiver::start_receiver,
             receiver::stop_receiver,
             receiver::receiver_status,

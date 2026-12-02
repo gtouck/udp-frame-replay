@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import AppDialog from "./AppDialog";
-import "./rate-curve.css";
+import RateReadout from "./RateReadout";
 
 type Direction = "sender" | "receiver";
 type Unit = "mbps" | "fps";
@@ -22,9 +22,7 @@ function Plot({ points, unit, frameUnit }: { points: Point[]; unit: Unit; frameU
   const index = cursor === null ? points.length - 1 : points.reduce((best, p, i) =>
     Math.abs(p.at - cursor) < Math.abs(points[best].at - cursor) ? i : best, 0);
   const selected = points[index];
-  const readout = <output className="rate-readout"><time>{clock(selected.at)}</time>
-    <strong>{number.format(selected.mbps)} <small>Mbps</small></strong>
-    <span>{number.format(selected.fps)} {frameUnit}</span></output>;
+  const readout = <RateReadout {...selected} frameUnit={frameUnit}/>;
   if (points.length === 1) return readout;
   return <>
     <div className="rate-axis"><span>峰值 {number.format(peak)} {unitLabel}</span></div>
