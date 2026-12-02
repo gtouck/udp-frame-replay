@@ -1090,6 +1090,8 @@ body {
    系统滚动条在 Windows 上可能占据 12–17px。这里保留原生滚动容器，
    只隐藏其槽位并在内容上方绘制滑块，因此不会改变任何数据列的宽度。 */
 .overlay-scroll-area {
+  --scroll-rail-height: 12px;
+  --scroll-rail-bottom: 1px;
   position: relative;
   overflow: hidden;
   min-width: 0;
@@ -1129,9 +1131,14 @@ body {
 
 .overlay-scrollbar[data-axis="x"] {
   right: 4px;
-  bottom: 1px;
+  bottom: var(--scroll-rail-bottom);
   left: 4px;
-  height: 12px;
+  height: var(--scroll-rail-height);
+}
+
+/* 发送预览横向溢出时，给滑轨留出点击区域，避免盖住末行按钮。 */
+#workspace-send .screen-body:has(> .overlay-scrollbar[data-axis="x"][data-visible="true"]) > .overlay-scroll-viewport {
+  bottom: calc(var(--scroll-rail-height) + var(--scroll-rail-bottom));
 }
 
 .overlay-scroll-thumb {
