@@ -210,7 +210,7 @@ fn deliver(
             if !warned.buffer_full {
                 warned.buffer_full = true;
                 shared.log.warn(
-                    "内核发送缓冲已满，开始丢帧。可以调大发送缓冲或放宽发送间隔（后续同类不再单独记录）",
+                    "本机发送缓冲或网络栈资源不足，已丢弃未发出的帧。可降低目标发送速率（后续同类不再单独记录）",
                 );
             }
         }

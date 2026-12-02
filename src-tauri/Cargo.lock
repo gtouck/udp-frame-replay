@@ -545,6 +545,7 @@ dependencies = [
  "crossbeam-queue",
  "encoding_rs",
  "if-addrs",
+ "libc",
  "memchr",
  "memmap2",
  "parking_lot",

@@ -23,7 +23,7 @@ pub fn run() {
         .manage(AppState::default())
         .manage(parking_lot::Mutex::new(receiver::Receiver::default()))
         // 窗口在这儿建而不是让 Tauri 照配置自动建（`"create": false`），
-        // 只为了插一句 data_directory —— 数据目录只能在建 webview 时指定。
+        // Webview 的数据目录和 Windows 的界面效果需要在建窗口前指定。
         .setup(|app| {
             let config = app
                 .config()
@@ -33,22 +33,25 @@ pub fn run() {
                 .cloned()
                 .expect("tauri.conf.json 里缺少窗口配置");
 
-            let mut builder = tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?;
+            let builder = tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?;
             #[cfg(windows)]
-            {
+            let builder = {
                 use tauri::window::{Color, Effect, EffectsBuilder};
                 // WebView2 和外层 HWND 都要透明，桌面合成器才能采样窗口背后的内容。
-                builder = builder
+                builder
                     .transparent(true)
                     .effects(EffectsBuilder::new()
                         .effect(Effect::Acrylic)
                         .color(Color(240, 240, 240, 40))
                         .build())
-                    .initialization_script("window.__DESKTOP_ACRYLIC__ = true;");
-            }
-            if let Some(dir) = portable::data_dir() {
-                builder = builder.data_directory(dir);
-            }
+                    .initialization_script("window.__DESKTOP_ACRYLIC__ = true;")
+            };
+            // WKWebView 使用系统管理的存储，避免在 .app 内创建可写目录。
+            #[cfg(not(target_os = "macos"))]
+            let builder = match portable::data_dir() {
+                Some(dir) => builder.data_directory(dir),
+                None => builder,
+            };
             builder.build()?;
             Ok(())
         })

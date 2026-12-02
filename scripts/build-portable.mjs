@@ -2,16 +2,13 @@
 /**
  * 打免安装压缩包。
  *
- * `npm run tauri build` 出的是 MSI / NSIS 安装程序 —— 内网分发要走安装、要管理员权限、
- * 装完还散在几个目录里。这个脚本走另一条路：跳过打包器，只取那个自包含的 exe，
- * 连同说明和示例数据摆成一个文件夹，压成 zip。解压即用，删掉文件夹就算卸载干净。
- *
- * 配置不会跑到用户目录去 —— 那是程序里 `portable.rs` 保证的，不是这里。
+ * Windows 放入独立 exe，macOS 放入 Tauri 生成的 .app。压缩包内同时包含说明和示例数据。
  *
  * 用法：
  *   node scripts/build-portable.mjs               # 编译并打包
  *   node scripts/build-portable.mjs --skip-build  # 复用已有的 release 产物
  *   node scripts/build-portable.mjs -- --target x86_64-pc-windows-msvc
+ *   node scripts/build-portable.mjs -- --target universal-apple-darwin
  *                                                 # `--` 之后的参数原样转给 tauri build
  */
 
@@ -24,19 +21,26 @@ import {
   readFileSync,
   rmSync,
   statSync,
-  writeFileSync,
 } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const isWindows = process.platform === "win32";
+const isMacOS = process.platform === "darwin";
 
 // ── 参数 ────────────────────────────────────────────────────
 
 const argv = process.argv.slice(2);
 const skipBuild = argv.includes("--skip-build");
-const passthrough = argv.includes("--") ? argv.slice(argv.indexOf("--") + 1) : [];
+const separator = argv.indexOf("--");
+// Bun 会吞掉 npm 脚本名之后的第一个 --，macOS 也接受直接传入的 Tauri 参数。
+const passthrough = separator >= 0
+  ? argv.slice(separator + 1)
+  : isMacOS ? argv.filter((arg) => arg !== "--skip-build") : [];
+const targetIndex = passthrough.findIndex((arg) => arg === "--target" || (isMacOS && arg === "-t"));
+const inlineTarget = isMacOS ? passthrough.find((arg) => arg.startsWith("--target=")) : undefined;
+const triple = targetIndex >= 0 ? passthrough[targetIndex + 1] : inlineTarget?.slice("--target=".length);
 
 // ── 工具 ────────────────────────────────────────────────────
 
@@ -108,9 +112,14 @@ const binaryNames = [tauriConf.mainBinaryName, productName, cargoName].filter(Bo
 
 /** 压缩包名里的平台标识，让人一眼看出这包该给谁 */
 const platform = { win32: "windows", darwin: "macos", linux: "linux" }[process.platform] ?? process.platform;
-const arch = process.arch === "x64" ? "x64" : process.arch;
+const macArch = {
+  "universal-apple-darwin": "universal",
+  "aarch64-apple-darwin": "arm64",
+  "x86_64-apple-darwin": "x64",
+};
+const arch = (isMacOS ? macArch[triple] : undefined) ?? process.arch;
 
-const stageName = `${productName}-v${version}-${platform}-${arch}`;
+const stageName = `${productName}-v${version}-${platform}-${arch}${isMacOS ? "-app" : ""}`;
 const outDir = join(root, "release");
 const stageDir = join(outDir, stageName);
 const zipPath = join(outDir, `${stageName}.zip`);
@@ -120,23 +129,27 @@ const zipPath = join(outDir, `${stageName}.zip`);
 if (skipBuild) {
   log("跳过编译，复用已有的 release 产物");
 } else {
-  // --no-bundle：只要那个二进制，不生成 MSI / NSIS / DMG。
+  // macOS 由 Tauri 打包 .app，Windows 只取 exe，避免生成 MSI / NSIS。
   // 前端构建由 tauri.conf.json 的 beforeBuildCommand 带起来，这里不必重复。
-  run("npm", ["run", "tauri", "build", "--", "--no-bundle", ...passthrough]);
+  const bundleArgs = isMacOS ? ["--bundles", "app"] : ["--no-bundle"];
+  run("npm", ["run", "tauri", "build", "--", ...bundleArgs, ...passthrough]);
 }
 
-// ── 找二进制 ────────────────────────────────────────────────
+// ── 找程序产物 ──────────────────────────────────────────────
 
 const ext = isWindows ? ".exe" : "";
 // --target 会让产物多一层目录，这里跟着找
-const triple = passthrough.includes("--target") ? passthrough[passthrough.indexOf("--target") + 1] : "";
 const releaseDir = join(targetDir(), triple ?? "", "release");
+const appName = `${productName}.app`;
+const candidates = isMacOS
+  ? [join(releaseDir, "bundle", "macos", appName)]
+  : binaryNames.map((name) => join(releaseDir, name + ext));
 
-const binary = binaryNames.map((n) => join(releaseDir, n + ext)).find(existsSync);
-if (!binary) {
+const artifact = candidates.find(existsSync);
+if (!artifact) {
   console.error(
-    `\x1b[31m✗\x1b[0m 没找到可执行文件，试过：\n` +
-      binaryNames.map((n) => `    ${join(releaseDir, n + ext)}`).join("\n") +
+    `\x1b[31m✗\x1b[0m 没找到程序产物，试过：\n` +
+      candidates.map((path) => `    ${path}`).join("\n") +
       (skipBuild ? "\n  用了 --skip-build —— 先跑一次完整构建试试。" : ""),
   );
   process.exit(1);
@@ -148,7 +161,18 @@ log(`整理 ${relative(root, stageDir)}`);
 rmSync(stageDir, { recursive: true, force: true });
 mkdirSync(stageDir, { recursive: true });
 
-copyFileSync(binary, join(stageDir, `${productName}${ext}`));
+if (isMacOS) {
+  // 保留应用包权限、符号链接和签名相关的元数据。
+  const stagedApp = join(stageDir, appName);
+  run("/usr/bin/ditto", [artifact, stagedApp]);
+  if (!existsSync(join(stagedApp, "Contents", "_CodeSignature", "CodeResources"))) {
+    // 无签名身份时，链接器的临时签名只覆盖可执行文件。补签整个应用包。
+    run("/usr/bin/codesign", ["--force", "--sign", "-", stagedApp]);
+  }
+  run("/usr/bin/codesign", ["--verify", "--deep", "--strict", stagedApp]);
+} else {
+  copyFileSync(artifact, join(stageDir, `${productName}${ext}`));
+}
 copyFileSync(join(root, "docs/USER_MANUAL.md"), join(stageDir, "使用说明.md"));
 copyDir(join(root, "testdata"), join(stageDir, "示例数据"));
 
@@ -170,6 +194,8 @@ if (isWindows) {
     ? "pwsh"
     : "powershell";
   run(shellExe, ["-NoProfile", "-NonInteractive", "-Command", script], { shell: false });
+} else if (isMacOS) {
+  run("/usr/bin/ditto", ["-c", "-k", "--keepParent", stageDir, zipPath]);
 } else {
   run("zip", ["-r", "-q", `${stageName}.zip`, stageName], { cwd: outDir });
 }

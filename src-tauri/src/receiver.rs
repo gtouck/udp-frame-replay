@@ -245,16 +245,16 @@ fn now_ms() -> u64 {
         .as_millis() as u64
 }
 
-// Windows 上高速回环逐包唤醒等待线程会拖慢发端。确认持续有流量后，
-// 短暂留出入队时间，再连续读到 WouldBlock；稀疏流量仍然阻塞等待。
-#[cfg(windows)]
+// 高包速时短暂等待数据报入队，再连续读到 WouldBlock，以减少逐包唤醒。
+// 稀疏流量仍阻塞等待首包。
+#[cfg(any(windows, target_os = "macos"))]
 struct UdpBurst {
     window: Instant,
     packets: usize,
     draining: bool,
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 impl UdpBurst {
     fn received(&mut self, socket: &UdpSocket) -> std::io::Result<()> {
         if self.draining {
@@ -291,7 +291,7 @@ fn receive(
     mut clients: Vec<tcp::Client>,
 ) {
     let mut buffer = [0; 65536];
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     let mut burst = UdpBurst {
         window: Instant::now(),
         packets: 0,
@@ -312,7 +312,7 @@ fn receive(
             Input::Udp(socket) => match socket.recv_from(&mut buffer) {
                 Ok((n, source)) => {
                     publish(&data, &log, source, &buffer[..n]);
-                    #[cfg(windows)]
+                    #[cfg(any(windows, target_os = "macos"))]
                     if let Err(e) = burst.received(socket) {
                         data.lock().error = Some(format!("切换接收模式失败：{e}"));
                         break;
@@ -324,7 +324,7 @@ fn receive(
                         ErrorKind::TimedOut | ErrorKind::WouldBlock | ErrorKind::Interrupted
                     ) =>
                 {
-                    #[cfg(windows)]
+                    #[cfg(any(windows, target_os = "macos"))]
                     if e.kind() != ErrorKind::Interrupted {
                         if let Err(e) = burst.empty(socket) {
                             data.lock().error = Some(format!("恢复阻塞接收失败：{e}"));
@@ -557,6 +557,15 @@ pub fn receiver_recording(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn large_datagram_sender() -> UdpSocket {
+        let socket = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        // macOS 的默认 UDP 发送缓冲可能小于测试用的 60 000 字节数据报。
+        socket2::SockRef::from(&socket)
+            .set_send_buffer_size(128 * 1024)
+            .unwrap();
+        socket
+    }
     #[test]
     fn stalled_preview_does_not_hold_up_reception_or_formal_recording() {
         let mut r = Receiver::default();
@@ -812,7 +821,7 @@ mod tests {
         )
         .unwrap();
         let target = r.data.lock().address.unwrap();
-        let a = UdpSocket::bind((ip, 0)).unwrap();
+        let a = large_datagram_sender();
         let b = UdpSocket::bind((ip, 0)).unwrap();
         let payload = vec![0xa5; 60_000];
         a.send_to(&payload, target).unwrap();
@@ -839,6 +848,47 @@ mod tests {
             .any(|l| l.ends_with(&format!("\t{}\t0\t", b.local_addr().unwrap()))));
         std::fs::remove_file(path).unwrap();
     }
+    #[test]
+    fn udp_preview_switch_preserves_packet_ids_and_payloads_after_a_burst() {
+        let mut r = Receiver::default();
+        let ip = Ipv4Addr::LOCALHOST;
+        r.start(ip.into(), 0, None, false, None, None, None)
+            .unwrap();
+        let address = r.data.lock().address.unwrap();
+        let tx = large_datagram_sender();
+        let wait_for = |r: &Receiver, expected| {
+            let end = Instant::now() + Duration::from_secs(3);
+            while r.data.lock().packets < expected && Instant::now() < end {
+                thread::sleep(Duration::from_millis(1));
+            }
+            assert_eq!(r.data.lock().packets, expected);
+        };
+        for n in 0..256u16 {
+            tx.send_to(&n.to_be_bytes(), address).unwrap();
+        }
+        wait_for(&r, 256);
+        r.data.lock().preview_enabled = true;
+        thread::sleep(Duration::from_millis(150));
+        let large = vec![0xA5; 60_000];
+        for bytes in [&[][..], &[0x11, 0x22], large.as_slice()] {
+            tx.send_to(bytes, address).unwrap();
+        }
+        wait_for(&r, 259);
+        r.data.lock().preview_enabled = false;
+        tx.send_to(&[0x33], address).unwrap();
+        wait_for(&r, 260);
+        r.stop();
+        let s = r.data.lock();
+        assert!(!s.running);
+        assert_eq!(s.bytes, 256 * 2 + 2 + 60_000 + 1);
+        assert_eq!(s.sources[&tx.local_addr().unwrap()].packets, 260);
+        let view = r.history.lock().view();
+        assert_eq!(view.page(None, -1, 1, 0, 10).unwrap().total, 3);
+        assert_eq!(view.packet(257).unwrap(), Vec::<u8>::new());
+        assert_eq!(view.packet(258).unwrap(), [0x11, 0x22]);
+        assert_eq!(view.packet(259).unwrap(), large);
+    }
+
     #[test]
     fn loopback_counts_empty_and_large_datagrams_and_retains_stopped_result() {
         let mut receiver = Receiver::default();

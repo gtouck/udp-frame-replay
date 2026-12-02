@@ -43,12 +43,25 @@ pub enum NetError {
 /// 一次发送尝试的失败原因。区分它们是必要的 —— 处理方式完全不同。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SendFail {
-    /// 内核发送缓冲已满。高速发送时必然遇到，重试无果后只能丢弃并计数。
+    /// 本机发送缓冲或网络栈资源不足，该帧未能提交。
     BufferFull,
     /// 收到 ICMP 端口不可达。UDP 语义下继续发，但说明对端多半没在监听。
     Refused,
     /// 其他 IO 错误
     Io(io::ErrorKind),
+}
+
+fn classify_udp_error(error: &io::Error) -> SendFail {
+    // macOS 出站队列承压时可能返回 ENOBUFS，ErrorKind 无法区分它。
+    #[cfg(target_os = "macos")]
+    if error.raw_os_error() == Some(libc::ENOBUFS) {
+        return SendFail::BufferFull;
+    }
+    match error.kind() {
+        io::ErrorKind::WouldBlock => SendFail::BufferFull,
+        io::ErrorKind::ConnectionRefused => SendFail::Refused,
+        kind => SendFail::Io(kind),
+    }
 }
 
 /// 每包的投递方式。单播与组播必须分开处理，理由见 `UdpSender::build`。
@@ -140,7 +153,7 @@ impl UdpSender {
         })
     }
 
-    /// 发送一帧。缓冲满时退避重试若干次，仍不成功则报 `BufferFull`。
+    /// 发送一帧。套接字暂不可写时有限重试，系统报告资源不足则直接计数。
     pub fn send(&self, buf: &[u8], retries: u32) -> Result<usize, SendFail> {
         let mut attempt = 0;
         loop {
@@ -150,19 +163,12 @@ impl UdpSender {
             };
             match result {
                 Ok(n) => return Ok(n),
-                Err(e) => match e.kind() {
-                    io::ErrorKind::WouldBlock => {
-                        if attempt >= retries {
-                            return Err(SendFail::BufferFull);
-                        }
-                        attempt += 1;
-                        std::thread::yield_now();
-                    }
-                    io::ErrorKind::ConnectionRefused => return Err(SendFail::Refused),
-                    // 上一次发送触发的 ICMP 错误可能延迟到本次返回，重试一次即可
-                    io::ErrorKind::Interrupted => continue,
-                    k => return Err(SendFail::Io(k)),
-                },
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock && attempt < retries => {
+                    attempt += 1;
+                    std::thread::yield_now();
+                }
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                Err(e) => return Err(classify_udp_error(&e)),
             }
         }
     }
@@ -323,6 +329,22 @@ pub fn list_interfaces() -> Vec<InterfaceInfo> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_udp_send_errors_keep_distinct_counters() {
+        for (errno, expected) in [
+            (libc::ENOBUFS, SendFail::BufferFull),
+            (libc::EWOULDBLOCK, SendFail::BufferFull),
+            (libc::ECONNREFUSED, SendFail::Refused),
+            (libc::EACCES, SendFail::Io(io::ErrorKind::PermissionDenied)),
+        ] {
+            assert_eq!(
+                classify_udp_error(&io::Error::from_raw_os_error(errno)),
+                expected
+            );
+        }
+    }
 
     fn unicast(host: &str, port: u16) -> TargetConfig {
         TargetConfig {
