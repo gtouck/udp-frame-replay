@@ -1,17 +1,11 @@
 import PreviewPanel from "./PreviewPanel";
 import { useEffect, useRef, useState } from "react";
-import { formatCount, sentFrame, type SentFrame } from "../api";
+import { formatCount, loadSentFrame, SEND_PREVIEW_BYTES, type SentFrame } from "../api";
 import { ascii, frameHex, paint } from "../frameData";
 import { useStore } from "../store";
 import OverlayScrollArea from "./OverlayScrollArea";
 import FrameDetail from "./FrameDetail";
 import { useRowMenu } from "./RowMenu";
-
-/** 列表保留紧凑摘要，完整内容按需在详情中查看。 */
-const SHOW_BYTES = 32;
-
-const loadFrame = (frame: SentFrame) =>
-  frame.bytes.length === frame.len ? Promise.resolve(frame) : sentFrame(frame.id);
 
 function previewHex(bytes: number[], spans: SentFrame["spans"]) {
   if (!spans?.length) return frameHex(bytes);
@@ -41,12 +35,15 @@ export default function SendView() {
   const pinned = useRef(true);
   const rowMenu = useRowMenu();
   const [detail, setDetail] = useState<SentFrame | null>(null);
+  const inspectVersion = useRef(0);
 
   const inspect = async (pending: Promise<SentFrame>) => {
+    const version = ++inspectVersion.current;
     try {
-      setDetail(await pending);
+      const frame = await pending;
+      if (version === inspectVersion.current) setDetail(frame);
     } catch (error) {
-      useStore.getState().setNotice(String(error));
+      if (version === inspectVersion.current) useStore.getState().setNotice(String(error));
     }
   };
 
@@ -99,7 +96,7 @@ export default function SendView() {
         ) : (
           <div className="dump">
             {frames.map((f) => {
-              const shown = f.bytes.slice(0, SHOW_BYTES);
+              const shown = f.bytes.length <= SEND_PREVIEW_BYTES ? f.bytes : f.bytes.slice(0, SEND_PREVIEW_BYTES);
               const clipped = f.len > shown.length;
               return (
                 <div
@@ -107,10 +104,10 @@ export default function SendView() {
                   key={f.id}
                   data-selected={rowMenu.selected === f.id ? "true" : undefined}
                   onClick={() => rowMenu.select(f.id)}
-                  onDoubleClick={() => void inspect(loadFrame(f))}
+                  onDoubleClick={() => void inspect(loadSentFrame(f))}
                   onContextMenu={(event) => {
                     // 菜单打开时立即留住完整快照，避免等待操作期间被后续发送覆盖。
-                    const pending = loadFrame(f);
+                    const pending = loadSentFrame(f);
                     void pending.catch(() => {});
                     rowMenu.open(event, f.id, async () => frameHex((await pending).bytes), {
                       label: "查看完整数据",
@@ -125,7 +122,7 @@ export default function SendView() {
                       <button
                         className="dump-expand"
                         title="查看完整数据"
-                        onClick={() => void inspect(loadFrame(f))}
+                        onClick={() => void inspect(loadSentFrame(f))}
                       >
                         … 查看全部
                       </button>
@@ -143,7 +140,7 @@ export default function SendView() {
         )}
       </OverlayScrollArea>
       {rowMenu.menu}
-      {detail && <FrameDetail frame={detail} onClose={() => setDetail(null)} />}
+      {detail && <FrameDetail frame={detail} onClose={() => { inspectVersion.current++; setDetail(null); }} />}
     </PreviewPanel>
   );
 }

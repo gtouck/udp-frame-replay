@@ -350,10 +350,25 @@ export const stopSend = () => invoke<void>("stop_send");
 
 export const engineStatus = () => invoke<EngineSnapshot | null>("engine_status");
 
-export const recentFrames = (limit: number) =>
-  invoke<SentFrame[]>("recent_frames", { limit });
+export const SEND_PREVIEW_BYTES = 32;
+
+export const recentFrames = (limit: number, previewBytes?: number, displayedIds?: number[]) =>
+  invoke<SentFrame[]>("recent_frames", { limit, previewBytes, displayedIds });
 
 export const sentFrame = (id: number) => invoke<SentFrame>("sent_frame", { id });
+
+let pendingFrameReads = 0;
+export const readingSentFrame = () => pendingFrameReads > 0;
+
+export async function loadSentFrame(frame: SentFrame) {
+  if (frame.bytes.length === frame.len) return frame;
+  pendingFrameReads++;
+  try {
+    return await sentFrame(frame.id);
+  } finally {
+    pendingFrameReads--;
+  }
+}
 
 export const logEntries = (after: number, limit: number) =>
   invoke<LogEntry[]>("log_entries", { after, limit });

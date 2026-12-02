@@ -9,7 +9,7 @@ pub mod pipeline;
 pub mod ring;
 pub mod sender;
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, AtomicU8, Ordering};
 use std::sync::Arc;
 use std::thread::JoinHandle;
@@ -121,12 +121,36 @@ pub struct SentFrame {
     pub spans: Vec<Span>,
 }
 
-pub(crate) fn frame_preview(frame: &SentFrame) -> SentFrame {
-    SentFrame {
-        bytes: frame.bytes[..frame.bytes.len().min(RECENT_BYTES)].to_vec(),
-        spans: frame.spans.clone(),
-        ..*frame
-    }
+pub(crate) const MAX_PREVIEW_FRAMES: usize = 200;
+
+/// 显示中的短帧和下一批即将显示的短帧。保存在任务之外，停止和重启期间仍可按 ID 取回。
+pub(crate) type DisplayedFrames = BTreeMap<u64, SentFrame>;
+
+pub(crate) fn frame_previews<'a>(
+    frames: impl DoubleEndedIterator<Item = &'a SentFrame> + ExactSizeIterator,
+    limit: usize,
+    preview_bytes: Option<usize>,
+    mut displayed: Option<&mut DisplayedFrames>,
+) -> Vec<SentFrame> {
+    let width = preview_bytes.unwrap_or(RECENT_BYTES).min(RECENT_BYTES);
+    frames
+        .rev()
+        .take(limit)
+        .rev()
+        .map(|frame| {
+            let len = frame.bytes.len();
+            if width < len && len <= RECENT_BYTES {
+                if let Some(cache) = displayed.as_deref_mut() {
+                    cache.entry(frame.id).or_insert_with(|| frame.clone());
+                }
+            }
+            SentFrame {
+                bytes: frame.bytes[..len.min(width)].to_vec(),
+                spans: frame.spans.clone(),
+                ..*frame
+            }
+        })
+        .collect()
 }
 
 struct RecentFrames {
@@ -455,14 +479,17 @@ impl Engine {
 
     /// 最近发出的若干帧，供发送视图展示
     pub fn recent_frames(&self, limit: usize) -> Vec<SentFrame> {
+        self.recent_previews(limit, None, None)
+    }
+
+    pub(crate) fn recent_previews(
+        &self,
+        limit: usize,
+        preview_bytes: Option<usize>,
+        displayed: Option<&mut DisplayedFrames>,
+    ) -> Vec<SentFrame> {
         let r = self.shared.recent.lock();
-        r.frames
-            .iter()
-            .rev()
-            .take(limit)
-            .rev()
-            .map(frame_preview)
-            .collect()
+        frame_previews(r.frames.iter(), limit, preview_bytes, displayed)
     }
 
     /// 完整的已发送快照，包含发送当时的序号、时间戳和校验值。

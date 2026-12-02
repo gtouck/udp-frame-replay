@@ -6,7 +6,9 @@ use serde::Serialize;
 use tauri::State;
 
 use crate::config::{FilterConfig, ParseConfig, Profile, SendConfig, TextEncoding};
-use crate::engine::{frame_preview, Engine, EngineSnapshot, SentFrame};
+use crate::engine::{
+    frame_previews, DisplayedFrames, Engine, EngineSnapshot, SentFrame, MAX_PREVIEW_FRAMES,
+};
 use crate::filter::CompiledFilter;
 use crate::guess::Guess;
 use crate::log::{ErrorGroup, LogEntry};
@@ -271,27 +273,66 @@ pub fn engine_status(state: State<'_, AppState>) -> Option<EngineSnapshot> {
     state.engine.lock().as_ref().map(|e| e.snapshot())
 }
 
+static DISPLAYED_FRAMES: parking_lot::Mutex<DisplayedFrames> =
+    parking_lot::Mutex::new(DisplayedFrames::new());
+
 #[tauri::command]
-pub fn recent_frames(limit: usize, state: State<'_, AppState>) -> Vec<SentFrame> {
-    let limit = limit.min(200);
+pub fn recent_frames(
+    limit: usize,
+    preview_bytes: Option<usize>,
+    displayed_ids: Option<Vec<u64>>,
+    state: State<'_, AppState>,
+) -> Vec<SentFrame> {
+    read_previews(
+        &state,
+        limit,
+        preview_bytes,
+        displayed_ids.as_deref(),
+        &DISPLAYED_FRAMES,
+    )
+}
+
+fn read_previews(
+    state: &AppState,
+    limit: usize,
+    preview_bytes: Option<usize>,
+    displayed_ids: Option<&[u64]>,
+    cache: &parking_lot::Mutex<DisplayedFrames>,
+) -> Vec<SentFrame> {
+    let limit = limit.min(MAX_PREVIEW_FRAMES);
     let engine = state.engine.lock();
+    let mut displayed = displayed_ids.map(|ids| {
+        // 响应可能在切页后被丢弃。只有前端实际显示过的新列表才能释放旧列表。
+        let mut retained = cache.lock();
+        let ids = &ids[..ids.len().min(MAX_PREVIEW_FRAMES)];
+        retained.retain(|id, _| ids.contains(id));
+        retained
+    });
     if let Some(e) = engine.as_ref() {
-        return e.recent_frames(limit);
+        return e.recent_previews(limit, preview_bytes, displayed.as_deref_mut());
     }
     // 停止可能刚好落在状态与帧列表两次轮询之间，继续返回最后的摘要。
-    state
-        .stopped_frames
-        .lock()
-        .iter()
-        .rev()
-        .take(limit)
-        .rev()
-        .map(frame_preview)
-        .collect()
+    frame_previews(
+        state.stopped_frames.lock().iter(),
+        limit,
+        preview_bytes,
+        displayed.as_deref_mut(),
+    )
 }
 
 #[tauri::command]
 pub fn sent_frame(id: u64, state: State<'_, AppState>) -> Result<SentFrame, String> {
+    lookup_frame(id, &state, &DISPLAYED_FRAMES)
+}
+
+fn lookup_frame(
+    id: u64,
+    state: &AppState,
+    cache: &parking_lot::Mutex<DisplayedFrames>,
+) -> Result<SentFrame, String> {
+    if let Some(frame) = cache.lock().get(&id) {
+        return Ok(frame.clone());
+    }
     state
         .engine
         .lock()
@@ -388,4 +429,137 @@ pub fn load_profile(path: String, state: State<'_, AppState>) -> Result<Profile,
 pub fn guess_parse(config: ParseConfig, state: State<'_, AppState>) -> Option<Guess> {
     let guard = state.source.read();
     crate::guess::guess_parse(guard.as_ref()?, &config)
+}
+
+#[cfg(test)]
+mod send_preview_tests {
+    use super::*;
+    use crate::config::{MutationOp, MutationRule, TargetKind};
+    use std::net::UdpSocket;
+    use std::time::{Duration, Instant};
+    use tauri::ipc::{InvokeResponseBody, IpcResponse};
+
+    fn response_json(frames: &[SentFrame]) -> String {
+        let InvokeResponseBody::Json(body) = frames.body().unwrap() else {
+            panic!("发送列表应返回 JSON");
+        };
+        body
+    }
+
+    #[test]
+    fn displayed_cache_is_bounded_during_overwrite_and_discarded_polls() {
+        let state = AppState::default();
+        let cache = parking_lot::Mutex::new(DisplayedFrames::new());
+        let mut displayed_ids = Vec::new();
+        for batch in 0..8 {
+            *state.stopped_frames.lock() = (1..=1000)
+                .map(|i| SentFrame {
+                    id: batch * 1000 + i,
+                    line_no: i as u32,
+                    len: 256,
+                    bytes: vec![batch as u8; 256],
+                    at: 0,
+                    spans: vec![],
+                })
+                .collect();
+            let rows = read_previews(&state, usize::MAX, Some(32), Some(&displayed_ids), &cache);
+            assert_eq!(rows.len(), 200);
+            assert_eq!(cache.lock().len(), if batch == 0 { 200 } else { 400 });
+            if batch == 0 {
+                displayed_ids = rows.iter().map(|row| row.id).collect();
+            }
+            // 请求在切页后完成，用户尚未看到新列表。
+            assert_eq!(
+                lookup_frame(displayed_ids[0], &state, &cache)
+                    .unwrap()
+                    .bytes,
+                [0; 256]
+            );
+        }
+        read_previews(&state, 0, Some(32), Some(&[]), &cache);
+        assert!(cache.lock().is_empty());
+    }
+
+    #[test]
+    fn preview_payload_and_selection_match_udp_across_task_changes() {
+        let state = AppState::default();
+        let cache = parking_lot::Mutex::new(DisplayedFrames::new());
+        let path = std::env::temp_dir().join(format!("send-preview-{}.txt", std::process::id()));
+        // 插入一个字节后交替得到 33 B 和 256 B 的真实数据报。
+        let input = (0..60)
+            .map(|i| format!("{i:02X} ").repeat(if i % 2 == 0 { 32 } else { 255 }))
+            .collect::<Vec<_>>()
+            .join("\n");
+        std::fs::write(&path, input).unwrap();
+        let source = Arc::new(DataSource::open(&path).unwrap());
+        let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
+        socket
+            .set_read_timeout(Some(Duration::from_secs(2)))
+            .unwrap();
+        let mut config = SendConfig::default();
+        config.target.kind = TargetKind::Unicast {
+            host: "127.0.0.1".into(),
+            port: socket.local_addr().unwrap().port(),
+        };
+        config.mutate.rules.push(MutationRule {
+            enabled: true,
+            condition: None,
+            op: MutationOp::Insert {
+                offset: 32,
+                value: "AB".into(),
+            },
+        });
+        *state.engine.lock() =
+            Some(Engine::start(source.clone(), config.clone(), state.log.clone()).unwrap());
+        let mut buf = [0; 256];
+        let received: Vec<_> = (0..60)
+            .map(|_| {
+                let len = socket.recv(&mut buf).unwrap();
+                buf[..len].to_vec()
+            })
+            .collect();
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while !state.engine.lock().as_ref().unwrap().is_finished() {
+            assert!(Instant::now() < deadline);
+            std::thread::yield_now();
+        }
+        let legacy = read_previews(&state, 60, None, None, &cache);
+        let compact = read_previews(&state, 60, Some(32), Some(&[]), &cache);
+        assert_eq!(compact.len(), 60);
+        for (i, row) in compact.iter().enumerate() {
+            assert_eq!(row.bytes, received[i][..32]);
+            assert_eq!(row.len as usize, received[i].len());
+            assert_eq!(legacy[i].bytes, received[i]);
+            assert_eq!(row.spans[0].start, 32);
+            assert_eq!(row.spans, legacy[i].spans);
+        }
+        let old_size = response_json(&legacy).len();
+        let new_body = response_json(&compact);
+        println!("60 帧 IPC JSON：{old_size} → {} B", new_body.len());
+        assert!(new_body.len() * 2 < old_size);
+        let ids: Vec<_> = compact.iter().map(|f| f.id).collect();
+        *state.stopped_frames.lock() = state.engine.lock().take().unwrap().shutdown();
+        assert_eq!(
+            response_json(&read_previews(&state, 60, Some(32), Some(&ids), &cache)),
+            new_body
+        );
+        state.stopped_frames.lock().clear();
+        *state.engine.lock() =
+            Some(Engine::start(source.clone(), config, state.log.clone()).unwrap());
+        // 切页丢弃了响应，前端继续持有原列表；新引擎重复同一行也不能串包。
+        for _ in 0..3 {
+            read_previews(&state, 60, Some(32), Some(&ids), &cache);
+        }
+        for (i, id) in ids.iter().enumerate() {
+            let selected = lookup_frame(*id, &state, &cache).unwrap();
+            assert_eq!(selected.bytes, received[i]);
+            assert_eq!(selected.bytes[32], 0xab);
+            assert_eq!(selected.spans, compact[i].spans);
+        }
+        read_previews(&state, 60, Some(32), Some(&[]), &cache);
+        assert!(lookup_frame(ids[0], &state, &cache).is_err());
+        drop(state);
+        drop(source);
+        std::fs::remove_file(path).unwrap();
+    }
 }

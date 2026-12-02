@@ -4,6 +4,8 @@ import {
   errorGroups,
   logEntries,
   recentFrames,
+  readingSentFrame,
+  SEND_PREVIEW_BYTES,
   type EngineSnapshot,
 } from "./api";
 import { useStore } from "./store";
@@ -63,6 +65,7 @@ export function useEnginePolling(previewVisible: boolean) {
 
   // 用 ref 保存跨轮次的状态，避免把 effect 依赖搞复杂
   const busy = useRef(false);
+  const previewBusy = useRef(false);
   const tick = useRef(0);
   const lastSeq = useRef(0);
   /** 速率窗口的起点。null 表示还没开始计（未运行，或刚从暂停恢复） */
@@ -178,10 +181,20 @@ export function useEnginePolling(previewVisible: boolean) {
         // 首次进入也读取停止快照。暂停时单步前进后仍会更新。
         if (previous === undefined || engine?.state === "running" ||
           engine?.state !== previous?.state || engine?.sentFrames !== previous?.sentFrames) {
-          const frames = await recentFrames(60);
-          if (!active) return;
-          previous = engine;
-          setFrames(frames);
+          // 切页前发出的请求仍可能在途。详情取回之前也要留住它所属的列表。
+          if (previewBusy.current || readingSentFrame()) return;
+          previewBusy.current = true;
+          try {
+            const displayedIds = useStore.getState().frames
+              .filter(f => f.bytes.length < f.len)
+              .map(f => f.id);
+            const frames = await recentFrames(60, SEND_PREVIEW_BYTES, displayedIds);
+            if (!active) return;
+            previous = engine;
+            setFrames(frames);
+          } finally {
+            previewBusy.current = false;
+          }
         }
       } catch {
         // 下次重新请求。
