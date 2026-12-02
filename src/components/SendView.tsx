@@ -1,6 +1,6 @@
 import PreviewPanel from "./PreviewPanel";
 import { useEffect, useRef, useState } from "react";
-import { formatCount, hex2, sentFrame, type SentFrame } from "../api";
+import { formatCount, sentFrame, type SentFrame } from "../api";
 import { ascii, frameHex, paint } from "../frameData";
 import { useStore } from "../store";
 import OverlayScrollArea from "./OverlayScrollArea";
@@ -13,9 +13,30 @@ const SHOW_BYTES = 32;
 const loadFrame = (frame: SentFrame) =>
   frame.bytes.length === frame.len ? Promise.resolve(frame) : sentFrame(frame.id);
 
+function previewHex(bytes: number[], spans: SentFrame["spans"]) {
+  if (!spans?.length) return frameHex(bytes);
+  const marks = paint(bytes.length, spans);
+  const runs = [];
+  for (let start = 0; start < bytes.length;) {
+    let end = start + 1;
+    while (end < bytes.length && marks[end] === marks[start]) end++;
+    const text = frameHex(bytes.slice(start, end)) + (end < bytes.length ? " " : "");
+    runs.push(<span key={start} data-mark={marks[start] ?? undefined}>{text}</span>);
+    start = end;
+  }
+  return runs;
+}
+
+function SendCount() {
+  const sent = useStore((s) => s.engine?.sentFrames);
+  return <span className="screen-note">
+    {sent !== undefined && `采样显示 · 实际已发 ${formatCount(sent)} 帧 · 右键复制 / 双击查看全部`}
+  </span>;
+}
+
 export default function SendView() {
   const frames = useStore((s) => s.frames);
-  const engine = useStore((s) => s.engine);
+  const hasEngine = useStore((s) => s.engine !== null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
   const rowMenu = useRowMenu();
@@ -43,7 +64,6 @@ export default function SendView() {
     pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
   };
 
-  const sent = engine?.sentFrames ?? 0;
   // 没有修改规则时不占地方摆图例
   const hasMarks = frames.some((f) => (f.spans?.length ?? 0) > 0);
 
@@ -64,9 +84,7 @@ export default function SendView() {
           </div>
         )}
 
-        <span className="screen-note">
-          {engine ? `采样显示 · 实际已发 ${formatCount(sent)} 帧 · 右键复制 / 双击查看全部` : ""}
-        </span>
+        <SendCount />
       </>}>
 
       <OverlayScrollArea
@@ -76,14 +94,13 @@ export default function SendView() {
       >
         {frames.length === 0 ? (
           <div className="screen-empty">
-            {engine ? "等待第一帧…" : "开始发送后这里显示实际发出的字节"}
+            {hasEngine ? "等待第一帧…" : "开始发送后这里显示实际发出的字节"}
           </div>
         ) : (
           <div className="dump">
             {frames.map((f) => {
               const shown = f.bytes.slice(0, SHOW_BYTES);
               const clipped = f.len > shown.length;
-              const marks = paint(shown.length, f.spans ?? []);
               return (
                 <div
                   className="dump-row"
@@ -103,12 +120,7 @@ export default function SendView() {
                 >
                   <span className="dump-line">{f.lineNo}</span>
                   <span className="dump-hex">
-                    {shown.map((b, j) => (
-                      <span key={j} data-mark={marks[j] ?? undefined}>
-                        {hex2(b)}
-                        {j < shown.length - 1 ? " " : ""}
-                      </span>
-                    ))}
+                    {previewHex(shown, f.spans)}
                     {clipped && (
                       <button
                         className="dump-expand"

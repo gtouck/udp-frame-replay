@@ -11,7 +11,7 @@ import { useSessionPersist } from "./useSessionPersist";
 
 export default function App() {
   const [page, setPage] = useState<ToolPage>("send");
-  useEnginePolling();
+  useEnginePolling(page === "send");
   usePreflight();
   useSessionPersist();
 

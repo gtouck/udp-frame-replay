@@ -8,8 +8,9 @@ import {
 } from "./api";
 import { useStore } from "./store";
 
-/** 状态与帧快照的轮询间隔。高频发送时界面本来就是采样显示。 */
+/** 引擎状态和预览独立刷新，字节列表只在回放页面可见时取样。 */
 const FAST_MS = 50;
+const PREVIEW_MS = 200;
 
 /** 日志与错误聚合的轮询间隔，没必要跟状态一样勤 */
 const SLOW_EVERY = 6;
@@ -53,7 +54,7 @@ const RATE_FIRST_MS = 200;
  * 由前端定时拉取而不是后端推送：发送线程每秒可能发十万帧，
  * 让它往 IPC 里推事件会直接把通道淹掉。拉取的频率由界面说了算。
  */
-export function useEnginePolling() {
+export function useEnginePolling(previewVisible: boolean) {
   const setEngine = useStore((s) => s.setEngine);
   const setFrames = useStore((s) => s.setFrames);
   const setLogs = useStore((s) => s.setLogs);
@@ -83,10 +84,6 @@ export function useEnginePolling() {
         if (!alive) return;
         setEngine(snap);
         updateRate(snap);
-
-        if (snap) {
-          setFrames(await recentFrames(60));
-        }
 
         if (tick.current % SLOW_EVERY === 0) {
           const fresh = await logEntries(lastSeq.current, 500);
@@ -168,7 +165,33 @@ export function useEnginePolling() {
       alive = false;
       clearInterval(id);
     };
-  }, [setEngine, setFrames, setLogs, setErrorGroups, setRate]);
+  }, [setEngine, setLogs, setErrorGroups, setRate]);
+
+  useEffect(() => {
+    if (!previewVisible) return;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout>;
+    let previous: EngineSnapshot | null | undefined;
+    async function refresh() {
+      const engine = useStore.getState().engine;
+      try {
+        // 首次进入也读取停止快照。暂停时单步前进后仍会更新。
+        if (previous === undefined || engine?.state === "running" ||
+          engine?.state !== previous?.state || engine?.sentFrames !== previous?.sentFrames) {
+          const frames = await recentFrames(60);
+          if (!active) return;
+          previous = engine;
+          setFrames(frames);
+        }
+      } catch {
+        // 下次重新请求。
+      } finally {
+        if (active) timer = setTimeout(refresh, PREVIEW_MS);
+      }
+    }
+    void refresh();
+    return () => { active = false; clearTimeout(timer); };
+  }, [previewVisible, setFrames]);
 
   /** 停止任务后重置日志游标，下次启动从头拉 */
   return {
