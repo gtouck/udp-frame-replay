@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
+import { PortLookup, type PortFilter } from "./components/PortConflict";
 import ReceiverView from "./components/ReceiverView";
 import ChromeBar, {type ToolPage} from "./components/ChromeBar";
 import ProbeView from "./components/ProbeView";
@@ -11,18 +12,20 @@ import { useSessionPersist } from "./useSessionPersist";
 
 export default function App() {
   const [page, setPage] = useState<ToolPage>("send");
+  const [portFilter, setPortFilter] = useState<PortFilter>();
+  const inspectPort = useCallback((filter: PortFilter) => { setPortFilter(filter); setPage("probe"); }, []);
   useEnginePolling(page === "send");
   usePreflight();
   useSessionPersist();
 
   return (
-    <div className="app workspace-app" data-tool={page}>
+    <PortLookup.Provider value={inspectPort}><div className="app workspace-app" data-tool={page}>
       <ChromeBar page={page} onNavigate={setPage} />
       <Workspace />
       <StatusBar />
       <ReceiverView visible={page === "receive"} />
-      <ProbeView visible={page === "probe"} />
+      <ProbeView visible={page === "probe"} portFilter={portFilter} />
       <DebugView visible={page === "debug"} />
-    </div>
+    </div></PortLookup.Provider>
   );
 }

@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from "react";
+import type { PortFilter } from "./PortConflict";
+import { useEffect, useState, type FormEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import "./probe.css";
 import LanScan from "./LanScan";
@@ -13,7 +14,7 @@ type Outcome = { status: keyof typeof statuses; ms: number | null; detail: strin
 type Entry = Outcome & { time: number; target: string; protocol: string };
 const latency = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 2 });
 
-export default function ProbeView({visible}: {visible: boolean}) {
+export default function ProbeView({visible, portFilter}: {visible: boolean; portFilter?: PortFilter}) {
   const [tab,setTab] = useState<"lan"|"ports">("lan");
   const [detail,setDetail] = useState(false);
   const [mode,setMode] = useState<"icmp" | "tcp">("icmp");
@@ -22,6 +23,9 @@ export default function ProbeView({visible}: {visible: boolean}) {
   const [timeout,setTimeoutMs] = useState("3500");
   const [busy,setBusy] = useState(false);
   const [rows,setRows] = useState<Entry[]>([]);
+  useEffect(() => {
+    if (portFilter) { setTab("ports"); setDetail(false); }
+  }, [portFilter]);
   const isTcp = mode === "tcp";
 
   async function run(event: FormEvent) {
@@ -46,7 +50,7 @@ export default function ProbeView({visible}: {visible: boolean}) {
       <button className="segment" aria-pressed={tab==="ports"} onClick={()=>setTab("ports")}>本机端口</button>
     </div>{tab==="lan" && <button className="btn btn-slim" onClick={()=>setDetail(true)}>单地址连通性</button>}</nav>
     <div className="diagnostic-pane" hidden={tab!=="lan"}><LanScan visible={visible && tab==="lan"} inspect={addr=>{setIp(addr);setDetail(true);}}/></div>
-    <div className="diagnostic-pane" hidden={tab!=="ports"}><LocalPorts visible={visible && tab==="ports"}/></div>
+    <div className="diagnostic-pane" hidden={tab!=="ports"}><LocalPorts portFilter={portFilter} visible={visible && tab==="ports"}/></div>
     {visible && detail && <AppDialog className="diagnostic-detail" title="单地址连通性" label="单地址连通性" onClose={()=>setDetail(false)}>
     <form className="probe-form" onSubmit={run}>
       <fieldset disabled={busy}>

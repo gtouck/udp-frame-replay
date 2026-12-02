@@ -189,6 +189,7 @@
                 { name: "lo0", ip: "127.0.0.1", isLoopback: true },
               ];
 
+            case "tool_activity": return [receiver.running ? "监听中" : null, null];
             case "debug_addresses": return [["示例网卡","192.168.1.42"],["回环","127.0.0.1"],["回环","::1"]];
             case "debug_view": return {generation:0,live:false,repeat:false,recording:false,responding:false,local:"",peers:[],tx:0,rx:0,first:0,lines:[]};
             case "debug_open": throw new Error("请在桌面程序中打开网络调试会话");

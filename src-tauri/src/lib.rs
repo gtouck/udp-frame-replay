@@ -23,6 +23,15 @@ mod state;
 use state::AppState;
 use tauri::Manager;
 
+#[tauri::command]
+async fn tool_activity(app: tauri::AppHandle) -> Result<(Option<&'static str>, Option<&'static str>), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let receive = app.state::<parking_lot::Mutex<receiver::Receiver>>().lock().activity();
+        let debug = app.state::<std::sync::Arc<debug_net::Debugger>>().activity();
+        (receive, debug)
+    }).await.map_err(|e| e.to_string())
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -64,6 +73,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            tool_activity,
             debug_net::debug_open,
             debug_net::debug_addresses,
             debug_net::debug_capture,

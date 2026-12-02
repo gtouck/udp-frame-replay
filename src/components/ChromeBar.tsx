@@ -1,5 +1,6 @@
 import { open } from "@tauri-apps/plugin-dialog";
-import { useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { useState, useEffect, memo } from "react";
 import { version as appVersion } from "../../src-tauri/tauri.conf.json";
 import {
   closeFile,
@@ -26,6 +27,38 @@ const baseOf = (p: string) => (cut(p) < 0 ? p : p.slice(cut(p) + 1));
 
 const pages = { send: "回放发送", receive: "接收监测", probe: "网络诊断", debug: "网络调试" } as const;
 export type ToolPage = keyof typeof pages;
+const ToolNavigation = memo(function ToolNavigation({page,onNavigate}: {page:ToolPage;onNavigate:(page:ToolPage)=>void}) {
+  const replay = useStore(s => s.engine?.waitingForClient ? "待连接" :
+    s.engine?.state==="running" ? "回放中" : s.engine?.state==="paused" ? "已暂停" : "");
+  const [[receive,debug], setActivity] = useState<[string|null,string|null]>([null,null]);
+  useEffect(() => {
+    let alive=true;
+    let timer: ReturnType<typeof setTimeout>;
+    async function refresh() {
+      try {
+        const next=await invoke<[string|null,string|null]>("tool_activity");
+        if(alive) setActivity(old=>old[0]===next[0] && old[1]===next[1] ? old : next);
+      } catch { /* 下一轮重新读取后台状态。 */ }
+      if(alive) timer=setTimeout(refresh,800);
+    }
+    void refresh();
+    return ()=>{alive=false;clearTimeout(timer);};
+  },[]);
+  const activity={send:replay,receive,probe:null,debug};
+  const keys=Object.keys(pages) as ToolPage[];
+  return <nav className="bar-title tool-nav" aria-label="工具">
+    <div className="tool-tabs">{keys.map(k=><button type="button" key={k} aria-label={pages[k]}
+      aria-pressed={page===k} onClick={()=>onNavigate(k)}>
+      {pages[k]}{activity[k] && <small>{activity[k]}</small>}
+    </button>)}</div>
+    <div className="tool-compact"><select className="select" aria-label="切换模块" value={page}
+      onChange={e=>onNavigate(e.target.value as ToolPage)}>
+      {keys.map(k=><option key={k} value={k}>{pages[k]}{activity[k] ? " · "+activity[k] : ""}</option>)}
+    </select>
+    {keys.filter(k=>k!==page && activity[k]).map(k=><small key={k} title={pages[k]}>{activity[k]}</small>)}</div>
+  </nav>;
+});
+
 export default function ChromeBar({ page, onNavigate }: {
   page: ToolPage;
   onNavigate: (page: ToolPage) => void;
@@ -128,9 +161,7 @@ export default function ChromeBar({ page, onNavigate }: {
         draggable={false}
         data-tauri-drag-region
       />
-      <nav className="bar-title segments" aria-label="工具">
-        {(Object.keys(pages) as ToolPage[]).map(key => <button key={key} className="segment" aria-pressed={page===key} onClick={() => onNavigate(key)}>{pages[key]}</button>)}
-      </nav>
+      <ToolNavigation page={page} onNavigate={onNavigate}/>
       <span className="bar-version" data-tauri-drag-region>
         v{appVersion}
       </span>

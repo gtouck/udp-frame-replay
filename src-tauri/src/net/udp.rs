@@ -29,9 +29,9 @@ pub enum NetError {
     #[error("组播目前仅支持 IPv4")]
     MulticastIpv6Unsupported,
 
-    #[error("绑定本地地址 {addr} 失败：{source}")]
+    #[error("{message}")]
     Bind {
-        addr: String,
+        message: String,
         #[source]
         source: io::Error,
     },
@@ -238,7 +238,7 @@ pub(super) fn bind_local(socket: &Socket, cfg: &TargetConfig, ipv4: bool) -> Res
     socket
         .bind(&SockAddr::from(local))
         .map_err(|e| NetError::Bind {
-            addr: local.to_string(),
+            message: super::bind_message(if matches!(cfg.kind, TargetKind::Tcp { .. }) { "TCP" } else { "UDP" }, local, &e),
             source: e,
         })
 }

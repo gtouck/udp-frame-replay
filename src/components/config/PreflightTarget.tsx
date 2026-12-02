@@ -1,3 +1,4 @@
+import { PortConflict } from "../PortConflict";
 import type { ProblemLocation } from "../../api";
 import { useStore } from "../../store";
 
@@ -21,7 +22,7 @@ export function Reasons({ id }: { id?: string }) {
   if (!matches.length) return null;
   return (
     <div className="preflight-reasons" id={id + "-reasons"}>
-      {matches.map((p, i) => <p key={i} data-severity={p.severity}>{p.message}</p>)}
+      {matches.map((p, i) => <p key={i} data-severity={p.severity}>{p.message} <PortConflict message={p.message}/></p>)}
     </div>
   );
 }

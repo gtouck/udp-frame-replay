@@ -1,3 +1,4 @@
+import { PortConflict } from "./PortConflict";
 import { invoke } from "@tauri-apps/api/core";
 import RateCurve from "./RateCurve";
 import LogAnalysis from "./LogAnalysis";
@@ -192,7 +193,7 @@ export default function ReceiverView({ visible }: { visible: boolean }) {
       {(logPath || snapshot?.logPath) && <div className="rx-logpath" title={logPath || snapshot?.logPath || ""}>
         {snapshot?.recording ? "正在录制" : logPath && !running ? "录制文件" : "上次录制"} · {logPath || snapshot?.logPath}
         {snapshot?.logPath && ` · 已写入 ${formatCount(snapshot.logged)} ${snapshot.framing ? "帧" : "包"}`}</div>}
-      {issue && <p role="alert">{issue}</p>}
+      {issue && <p role="alert">{issue} <PortConflict message={issue}/></p>}
     </section>
     <section className="rx-stats">
       {[

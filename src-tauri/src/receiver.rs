@@ -130,6 +130,11 @@ pub struct Receiver {
 }
 
 impl Receiver {
+    pub(crate) fn activity(&self) -> Option<&'static str> {
+        let data = self.data.lock();
+        data.running.then_some(if data.peer.is_some() { "接收中" } else { "监听中" })
+    }
+
     fn start(
         &mut self,
         ip: IpAddr,
@@ -166,14 +171,14 @@ impl Receiver {
                 (Input::Tcp(None, rule), local)
             } else {
                 let listener =
-                    TcpListener::bind((ip, port)).map_err(|e| format!("TCP 监听失败：{e}"))?;
+                    TcpListener::bind((ip, port)).map_err(|e| crate::net::bind_message("TCP", (ip, port).into(), &e))?;
                 listener.set_nonblocking(true).map_err(|e| e.to_string())?;
                 let local = listener.local_addr().map_err(|e| e.to_string())?;
                 (Input::Tcp(Some(listener), rule), local)
             }
         } else {
             let socket = UdpSocket::bind((bind_ip, port))
-                .map_err(|e| format!("绑定 {bind_ip}:{port} 失败：{e}"))?;
+                .map_err(|e| crate::net::bind_message("UDP", (bind_ip, port).into(), &e))?;
             // 增加突发流量的缓冲空间，系统可按本机上限调整。
             let _ = socket2::SockRef::from(&socket).set_recv_buffer_size(4 * 1024 * 1024);
             if let (Some(addr), IpAddr::V4(interface)) = (group, ip) {

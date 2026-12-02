@@ -1,3 +1,4 @@
+import { PortConflict } from "./PortConflict";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { formatBytes, type ChecksumAlgo } from "../api";
@@ -278,7 +279,7 @@ export default function DebugView({visible}:{visible:boolean}) {
       <DebugSendPreview content={content} format={format} end={end} escapes={escapes} checksum={checksum} target={mode==="udp" ? [cfg.host.includes(":") ? "["+cfg.host.replace(/^\[|\]$/g,"")+"]" : cfg.host,cfg.port].join(":") : destination}/>
     </section></div>
     <footer className="debug-status"><b>{live?"会话已打开":"会话已关闭"}</b><span>{status?.local}</span>
-      {(error||pollError||interfaceError||status?.archive_error||status?.capture_error) && <span role="alert">{error||pollError||interfaceError||status?.archive_error||status?.capture_error}</span>}
+      {(error||pollError||interfaceError||status?.archive_error||status?.capture_error) && <span role="alert">{error||pollError||interfaceError||status?.archive_error||status?.capture_error} <PortConflict message={error}/></span>}
       {progress && <><span>{progress}</span><button className="btn btn-slim" onClick={()=>{cancel.current=true;}}>停止批次</button></>}
       <span>发送 {formatBytes(Math.max(0,(status?.tx??0)-counterBase.tx))} · 接收 {formatBytes(Math.max(0,(status?.rx??0)-counterBase.rx))}
         {" "}<button className="btn btn-slim" disabled={!status} onClick={()=>setCounterBase({tx:status?.tx??0,rx:status?.rx??0})}>复位计数</button></span></footer>

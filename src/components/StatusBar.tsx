@@ -1,3 +1,4 @@
+import { PortConflict } from "./PortConflict";
 import { useId } from "react";
 import { formatBytes, formatCount, formatRate, formatUs } from "../api";
 import { useStore } from "../store";
@@ -142,7 +143,7 @@ export default function StatusBar() {
             tabIndex={0}
           >
             <h2>提示全文</h2>
-            <p>{notice.text}</p>
+            <p>{notice.text}</p><PortConflict message={notice.text}/>
           </section>
         </>
       )}

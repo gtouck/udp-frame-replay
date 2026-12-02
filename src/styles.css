@@ -172,6 +172,25 @@ body {
   flex: none;
 }
 
+.tool-tabs, .tool-compact { align-items: center; gap: 6px; }
+.tool-tabs { display: flex; }
+.tool-tabs button {
+  appearance: none; border: 0; background: transparent; color: inherit;
+  font: inherit; font-weight: 400; padding: 5px 4px; cursor: pointer;
+  border-bottom: 2px solid transparent;
+}
+.tool-tabs button:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
+.tool-tabs button[aria-pressed="true"] { font-weight: 650; border-bottom-color: currentColor; }
+.tool-nav small { font: 11px var(--font-label); white-space: nowrap; }
+.tool-tabs small { margin-inline-start: 4px; }
+.tool-compact { display: none; }
+.port-lookup { margin-inline-start: 4px; }
+@media (max-width: 1199px) {
+  .tool-tabs { display: none; }
+  .tool-compact { display: flex; }
+  .tool-compact select.select { width: auto; }
+}
+
 .bar-version {
   flex: none;
   font-family: var(--font-data);

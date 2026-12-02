@@ -12,6 +12,14 @@ use std::{
     time::Duration,
 };
 
+pub(crate) fn bind_message(protocol: &str, addr: SocketAddr, e: &io::Error) -> String {
+    if e.kind() == io::ErrorKind::AddrInUse && addr.port() != 0 {
+        format!("本地 {protocol} 端口 {} 已被占用（{addr}）：{e}", addr.port())
+    } else {
+        format!("绑定 {protocol} {addr} 失败：{e}")
+    }
+}
+
 pub enum Channel {
     Listening(TcpListener),
     Udp(UdpSender),
@@ -42,7 +50,7 @@ fn server_socket(cfg: &TargetConfig, port: u16) -> Result<Socket, NetError> {
         socket.set_send_buffer_size(size)?;
     }
     socket.bind(&addr.into()).map_err(|source| NetError::Bind {
-        addr: addr.to_string(),
+        message: bind_message("TCP", addr, &source),
         source,
     })?;
     Ok(socket)

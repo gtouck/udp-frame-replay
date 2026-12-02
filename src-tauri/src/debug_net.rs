@@ -320,14 +320,14 @@ impl Net {
         match mode {
             "udp" => {
                 let sock =
-                    UdpSocket::bind(local).map_err(|e| format!("绑定 UDP {local} 失败：{e}"))?;
+                    UdpSocket::bind(local).map_err(|e| crate::net::bind_message("UDP", local, &e))?;
                 sock.set_nonblocking(true).map_err(err)?;
                 let addr = sock.local_addr().map_err(err)?;
                 Ok((Self::Udp(sock), addr))
             }
             "server" => {
                 let listener =
-                    TcpListener::bind(local).map_err(|e| format!("监听 TCP {local} 失败：{e}"))?;
+                    TcpListener::bind(local).map_err(|e| crate::net::bind_message("TCP", local, &e))?;
                 listener.set_nonblocking(true).map_err(err)?;
                 let addr = listener.local_addr().map_err(err)?;
                 Ok((
@@ -348,7 +348,7 @@ impl Net {
                 )
                 .map_err(err)?;
                 sock.bind(&local.into())
-                    .map_err(|e| format!("绑定 TCP {local} 失败：{e}"))?;
+                    .map_err(|e| crate::net::bind_message("TCP", local, &e))?;
                 sock.connect_timeout(&peer.into(), Duration::from_secs(3))
                     .map_err(|e| {
                         let bound = sock
@@ -496,6 +496,14 @@ struct Session {
 }
 #[derive(Default)]
 pub struct Debugger(Mutex<Session>);
+impl Debugger {
+    pub(crate) fn activity(&self) -> Option<&'static str> {
+        let session = self.0.lock();
+        let log = session.log.lock();
+        log.live.then_some(if log.repeat { "定时发送中" } else { "会话中" })
+    }
+}
+
 fn write_message(net: &mut Net, msg: &mut Message, log: &Mutex<Log>, note: &str) -> Res<()> {
     msg.connection_id = log.lock().target(msg.peer, msg.connection_id)?;
     let res = net.send(msg.peer, &msg.data);
