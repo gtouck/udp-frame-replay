@@ -18,6 +18,7 @@ mod ports;
 mod analysis;
 mod receiver;
 mod rates;
+mod serial_debug;
 mod state;
 
 use state::AppState;
@@ -39,6 +40,7 @@ pub fn run() {
         .manage(std::sync::Arc::new(debug_net::Debugger::default()))
         .manage(analysis::Analysis::default())
         .manage(parking_lot::Mutex::new(receiver::Receiver::default()))
+        .manage(std::sync::Arc::new(serial_debug::SerialManager::default()))
         // 窗口在这儿建而不是让 Tauri 照配置自动建（`"create": false`），
         // Webview 的数据目录和 Windows 的界面效果需要在建窗口前指定。
         .setup(|app| {
@@ -84,6 +86,14 @@ pub fn run() {
             debug_net::debug_send,
             debug_net::debug_view,
             debug_net::debug_stop_repeat,
+            serial_debug::serial_list_ports,
+            serial_debug::serial_open,
+            serial_debug::serial_close,
+            serial_debug::serial_send,
+            serial_debug::serial_start_repeat,
+            serial_debug::serial_stop_repeat,
+            serial_debug::serial_status,
+            serial_debug::serial_view,
             probe::probe_target,
             lan::scan_adapters,
             lan::scan_plan,
@@ -132,8 +142,32 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("Tauri 应用启动失败")
         .run(|app, event| {
-            if matches!(event, tauri::RunEvent::ExitRequested { .. }) {
-                app.state::<parking_lot::Mutex<receiver::Receiver>>().lock().stop();
+            if let tauri::RunEvent::ExitRequested { api, code, .. } = event {
+                use serial_debug::{ExitAction, SerialManager};
+                use std::sync::Arc;
+
+                let serial = app.state::<Arc<SerialManager>>();
+                let action = serial.request_exit();
+                if action == ExitAction::Proceed || code == Some(tauri::RESTART_EXIT_CODE) {
+                    app.state::<parking_lot::Mutex<receiver::Receiver>>().lock().stop();
+                    return;
+                }
+                api.prevent_exit();
+                if let ExitAction::WaitUntil(deadline) = action {
+                    let manager = Arc::clone(serial.inner());
+                    let app_handle = app.clone();
+                    let code = code.unwrap_or(0);
+                    let cleanup = std::thread::Builder::new()
+                        .name("serial-exit".into())
+                        .spawn(move || {
+                            manager.wait_for_exit(deadline);
+                            app_handle.exit(code);
+                        });
+                    if cleanup.is_err() {
+                        serial.wait_for_exit(std::time::Duration::ZERO);
+                        app.exit(code);
+                    }
+                }
             }
         });
 }

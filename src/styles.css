@@ -58,6 +58,7 @@
   --r: 3px; /* 仪器的圆角很紧 */
   --checkbox-accent: var(--sig-compute);
   --control-height: 26px;
+  --dropdown-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='m2 4 4 4 4-4' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   --page-gutter: 8px;
   --panel-inset: 12px;
   --row-h: 22px;
@@ -181,15 +182,17 @@ body {
 .tool-tabs button {
   appearance: none; border: 0; background: transparent; color: inherit;
   font: inherit; font-weight: 400; padding: 5px 4px; cursor: pointer;
-  border-bottom: 2px solid transparent;
+  border-bottom: 2px solid transparent; white-space: nowrap;
 }
 .tool-tabs button:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
 .tool-tabs button[aria-pressed="true"] { font-weight: 650; border-bottom-color: currentColor; }
 .tool-nav small { font: 11px var(--font-label); white-space: nowrap; }
 .tool-tabs small { margin-inline-start: 4px; }
 .tool-compact { display: none; }
+.tool-background { display: flex; align-items: center; gap: 4px; }
 .port-lookup { margin-inline-start: 4px; }
 @media (max-width: 1199px) {
+  .bar { gap: 6px; }
   .tool-tabs { display: none; }
   .tool-compact { display: flex; }
   .tool-compact select.select { width: auto; }
@@ -211,19 +214,18 @@ body {
 .theme-trigger.btn {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 4px;
   height: 25px;
   padding: 0 8px;
 }
 .theme-chevron {
-  width: 5px;
-  height: 5px;
-  border: solid currentColor;
-  border-width: 0 1px 1px 0;
-  transform: translateY(-1px) rotate(45deg);
+  width: 12px;
+  height: 12px;
+  background-color: currentColor;
+  mask: var(--dropdown-arrow) center / contain no-repeat;
 }
 .theme-trigger[aria-expanded="true"] .theme-chevron {
-  transform: translateY(2px) rotate(225deg);
+  transform: rotate(180deg);
 }
 .theme-chip {
   display: inline-block;
@@ -738,18 +740,20 @@ input.input, select.select { height: var(--control-height); }
 
 @supports (appearance: base-select) and selector(::picker(select)) {
   .select, .select::picker(select) { appearance: base-select; }
-  .select { align-items: center; line-height: 1.2; gap: 4px; }
+  .select { position: relative; align-items: center; line-height: 1.2; padding-inline-end: 26px; }
   .select::picker-icon {
     content: "";
-    width: 6px;
-    height: 6px;
-    flex: none;
-    margin-inline: 3px;
-    border: solid currentColor;
-    border-width: 0 1.5px 1.5px 0;
-    transform: translateY(-1px) rotate(45deg);
+    position: absolute;
+    inset-inline-end: 7px;
+    top: 50%;
+    translate: 0 -50%;
+    width: 12px;
+    height: 12px;
+    background-color: currentColor;
+    mask: var(--dropdown-arrow) center / contain no-repeat;
+    pointer-events: none;
   }
-  .select:open::picker-icon { transform: translateY(2px) rotate(225deg); }
+  .select:open::picker-icon { transform: rotate(180deg); }
   .select:focus-visible { outline: 2px solid var(--sig-compute); outline-offset: 1px; }
   .select::picker(select) {
     margin-block: 3px;

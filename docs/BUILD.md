@@ -4,12 +4,17 @@
 
 | 工具 | 版本 |
 |---|---|
-| Rust | 1.77 以上 |
+| Rust | 使用可构建当前 Cargo.lock 的工具链 |
 | Node.js | 20 以上 |
 
 各平台还需要 Tauri 的系统依赖，见 <https://tauri.app/start/prerequisites/>。
 Linux 上通常是 `webkit2gtk-4.1`、`librsvg2-dev`、`build-essential`；
 Windows 上是 WebView2 运行时（Win11 自带）与 MSVC 生成工具。
+
+当前锁文件中的 time 0.3.55 需要 Rust 1.88 以上。Windows 开发验收使用 Rust 1.96.1。
+
+串口调试锁定 serialport 4.10.1。Linux 通过 libudev 元数据枚举串口，Debian/Ubuntu 构建需安装
+`pkg-config` 和 `libudev-dev`，运行环境需 `libudev1`。Windows 使用系统 COM 驱动，macOS 使用 IOKit 和系统串口驱动。
 
 ## 开发
 
@@ -31,12 +36,53 @@ npm run dev
 ## 测试
 
 ```bash
-cd src-tauri && cargo test        # 后端：单元 + 端到端
+cargo test --locked --manifest-path src-tauri/Cargo.toml
 npm run build                     # 前端类型检查 + 构建
 npm run test:build                # 前端产物同步与缓存保护测试
 ```
 
 端到端测试会绑定本机 UDP 端口并真实收发，其中组播回环一项依赖本机允许组播回环。
+
+### 串口调试验收
+
+前端合同测试使用 Node.js 22.18。启动 Vite 后，在另一个终端运行浏览器验收。
+
+```bash
+node --test scripts/serial-debug.test.mjs
+node scripts/check-serial-debug.mjs
+node scripts/check-themes.mjs
+```
+
+Windows 浏览器验收使用 Microsoft Edge。Linux 和 macOS 可通过 `npx playwright install chromium`
+安装串口页面脚本所用的测试浏览器。原有主题回归脚本使用 Microsoft Edge。
+两个浏览器脚本都接受预览地址作为可选参数。
+预览使用共享的串口合同样本，模拟线路、定时回环和驱动报告的断开。串口页面脚本还检查七主题、
+窄窗活动标签、清屏时丢弃晚到页、虚拟列表，以及关闭串口后继续使用已打开的网络调试会话。
+
+Windows 驱动独占验证需要明确指定一只可用于测试的系统串口。在 PowerShell 设置实际端口名后运行以下测试。
+
+```powershell
+$env:SERIAL_DEBUG_TEST_PORT = "COM12"
+cargo test --locked --manifest-path src-tauri/Cargo.toml --lib serial_debug::tests::platform::windows_native_exclusive_lifecycle -- --exact --ignored
+```
+
+双向字节验证需要另指定电平相容的配对端口或系统可枚举的虚拟端口对。以下示例使用 COM12 和 COM11。
+
+```powershell
+$env:SERIAL_DEBUG_TEST_PORT = "COM12"
+$env:SERIAL_DEBUG_TEST_PEER = "COM11"
+cargo test --locked --manifest-path src-tauri/Cargo.toml --lib serial_debug::tests::platform::windows_com_pair_roundtrip -- --exact --ignored
+```
+
+Linux 和 macOS 使用以下 PTY 用例验证双向字节。macOS 用例注入已打开的 PTY，实际线路波特率仍由实物对端核对。
+
+```bash
+cargo test --locked --manifest-path src-tauri/Cargo.toml --lib serial_debug::tests::platform::posix_pty_roundtrip -- --exact
+```
+
+实物验收还需核对线路参数、流控及拔插。Windows 的硬件流控由 CTS 控制发送，RTS 常有效。
+拔插告警依据驱动报错时刻，端口列表变化仅用于提示。验收时分别记录枚举与独占开关、真实双向字节、
+流控及释放时延。
 
 ## 打包
 

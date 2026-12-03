@@ -25,9 +25,14 @@ const cut = (p: string) => Math.max(p.lastIndexOf("/"), p.lastIndexOf("\\"));
 const dirOf = (p: string) => (cut(p) < 0 ? "" : p.slice(0, cut(p) + 1));
 const baseOf = (p: string) => (cut(p) < 0 ? p : p.slice(cut(p) + 1));
 
-const pages = { send: "回放发送", receive: "接收监测", probe: "网络诊断", debug: "网络调试" } as const;
+const pages = { send: "回放发送", receive: "接收监测", probe: "网络诊断", debug: "网络调试", serial: "串口调试" } as const;
 export type ToolPage = keyof typeof pages;
-const ToolNavigation = memo(function ToolNavigation({page,onNavigate}: {page:ToolPage;onNavigate:(page:ToolPage)=>void}) {
+const toolPages = Object.keys(pages) as ToolPage[];
+const serialPriority = new Set(["串口故障", "定时停止中", "定时发送中"]);
+
+const ToolNavigation = memo(function ToolNavigation({page, onNavigate, serialActivity}: {
+  page: ToolPage; onNavigate: (page: ToolPage) => void; serialActivity: string | null;
+}) {
   const replay = useStore(s => s.engine?.waitingForClient ? "待连接" :
     s.engine?.state==="running" ? "回放中" : s.engine?.state==="paused" ? "已暂停" : "");
   const [[receive,debug], setActivity] = useState<[string|null,string|null]>([null,null]);
@@ -44,24 +49,34 @@ const ToolNavigation = memo(function ToolNavigation({page,onNavigate}: {page:Too
     void refresh();
     return ()=>{alive=false;clearTimeout(timer);};
   },[]);
-  const activity={send:replay,receive,probe:null,debug};
-  const keys=Object.keys(pages) as ToolPage[];
+  const activity={send:replay,receive,probe:null,debug,serial:serialActivity};
+  const background = toolPages.filter(key => key !== page && activity[key]);
+  const highlighted = serialActivity && serialPriority.has(serialActivity) && background.includes("serial")
+    ? "serial" : background[0];
+  const otherCount = background.length - 1;
   return <nav className="bar-title tool-nav" aria-label="工具">
-    <div className="tool-tabs">{keys.map(k=><button type="button" key={k} aria-label={pages[k]}
+    <div className="tool-tabs">{toolPages.map(k=><button type="button" key={k} aria-label={pages[k]}
+      aria-describedby={activity[k] ? "tool-activity-" + k : undefined}
       aria-pressed={page===k} onClick={()=>onNavigate(k)}>
-      {pages[k]}{activity[k] && <small>{activity[k]}</small>}
+      {pages[k]}{activity[k] && <small id={"tool-activity-" + k}>{activity[k]}</small>}
     </button>)}</div>
     <div className="tool-compact"><select className="select" aria-label="切换模块" value={page}
       onChange={e=>onNavigate(e.target.value as ToolPage)}>
-      {keys.map(k=><option key={k} value={k}>{pages[k]}{activity[k] ? " · "+activity[k] : ""}</option>)}
+      {toolPages.map(k=><option key={k} value={k}>{pages[k]}{activity[k] ? " · "+activity[k] : ""}</option>)}
     </select>
-    {keys.filter(k=>k!==page && activity[k]).map(k=><small key={k} title={pages[k]}>{activity[k]}</small>)}</div>
+    {highlighted && <span className="tool-background" role="status" aria-label="后台模块活动">
+      <small className="tool-background-label" title={pages[highlighted] + " · " + activity[highlighted]}>
+        {activity[highlighted]}
+      </small>
+      {otherCount > 0 && <small className="tool-background-count" aria-label={"另有 " + otherCount + " 个模块活动"}>+{otherCount}</small>}
+    </span>}</div>
   </nav>;
 });
 
-export default function ChromeBar({ page, onNavigate }: {
+export default function ChromeBar({ page, onNavigate, serialActivity }: {
   page: ToolPage;
   onNavigate: (page: ToolPage) => void;
+  serialActivity: string | null;
 }) {
   const file = useStore((s) => s.file);
   const setFile = useStore((s) => s.setFile);
@@ -161,7 +176,7 @@ export default function ChromeBar({ page, onNavigate }: {
         draggable={false}
         data-tauri-drag-region
       />
-      <ToolNavigation page={page} onNavigate={onNavigate}/>
+      <ToolNavigation page={page} onNavigate={onNavigate} serialActivity={serialActivity}/>
       <span className="bar-version" data-tauri-drag-region>
         v{appVersion}
       </span>

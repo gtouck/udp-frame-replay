@@ -19,6 +19,253 @@
       只有这个 HTML 装桩件，src/ 下的应用代码一行都不为测试改动。
     -->
     <script type="module">
+      import serialContract from "./testdata/serial-debug-contract.json";
+
+      const toHex = (data) => Array.from(data, b => b.toString(16).padStart(2, "0").toUpperCase()).join("");
+
+      function createSerialPreview({ initialStatus, invalidArgument, ports, limits }) {
+        const storageKey = "udp-frame-replay.preview.serial.v1";
+        let saved;
+        try { saved = JSON.parse(sessionStorage.getItem(storageKey)); }
+        catch { /* 会话存储不可用时继续使用内存。 */ }
+        let status = saved?.status ?? { ...initialStatus };
+        let records = saved?.records ?? [];
+        let bytes = records.reduce((size, record) => size + record.byteLength, 0);
+        let repeatData = saved?.repeatData ?? null;
+        let latestRepeat = BigInt(saved?.latestRepeat ?? "0");
+        let sessionRepeat = saved?.sessionRepeat ?? status.repeat?.repeatId ?? null;
+        let repeatTimer;
+        let available = ports;
+        let listError = null;
+        let heldView = null;
+        const calls = {};
+        const viewPeak = { records: 0, bytes: 0 };
+        const copyStatus = () => structuredClone(status);
+
+        function persist() {
+          try {
+            // 浏览器重载时保留会话和最近一页字节量级的历史。
+            sessionStorage.setItem(storageKey, JSON.stringify({
+              status, records: records.slice(-16), repeatData, sessionRepeat, latestRepeat: String(latestRepeat),
+            }));
+          } catch { /* 存储限额不影响当前预览。 */ }
+        }
+        window.addEventListener("pagehide", persist);
+        const error = (code, stage, message, portName = status.config?.port.portName ?? null) =>
+          ({ ...invalidArgument, code, stage, message, portName });
+        const whole = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
+        const u64 = (value) => typeof value === "string" && /^[0-9]{1,20}$/.test(value) &&
+          value.trim() === value && (value.length === 1 || value[0] !== "0") &&
+          BigInt(value) <= 18446744073709551615n;
+        const isId = (value) => u64(value) && value !== "0";
+
+        function record(direction, hex = "", { origin = null, event = null, note = null } = {}) {
+          const seq = String(BigInt(status.latestSeq) + 1n);
+          const byteLength = hex.length / 2;
+          status.latestSeq = seq;
+          records.push({ seq, sessionId: status.sessionId, portName: status.config.port.portName,
+            atMs: Date.now(), direction, byteLength, hex, origin, event, note });
+          bytes += byteLength;
+          if (direction !== "SYS") {
+            const prefix = direction.toLowerCase();
+            status[prefix + "Bytes"] = String(BigInt(status[prefix + "Bytes"]) + BigInt(byteLength));
+            status[prefix + "Count"] = String(BigInt(status[prefix + "Count"]) + 1n);
+          }
+          while (records.length > limits.maxRecords || bytes > limits.maxBytes) bytes -= records.shift().byteLength;
+        }
+        const info = (event, note = null) => record("SYS", "", { event, note });
+        function loopback(data, origin) {
+          const hex = toHex(data);
+          record("TX", hex, { origin });
+          record("RX", hex);
+        }
+
+        function checkId(request, stage) {
+          if (!request || !isId(request.sessionId)) throw error("invalidArgument", stage, "会话号无效");
+          if (request.sessionId !== status.sessionId) throw error("stale", stage, "会话已变更");
+        }
+        function checkWrite(request, stage) {
+          checkId(request, stage);
+          if (status.phase !== "open") throw error("notOpen", stage, "串口未打开");
+          if (!Array.isArray(request.data) || !whole(request.data.length, 1, 4096) ||
+              Array.from(request.data).some(b => !whole(b, 0, (1 << status.config.dataBits) - 1))) {
+            throw error("invalidArgument", stage, "载荷长度或线路位宽无效");
+          }
+        }
+        function checkConfig(config) {
+          const port = config?.port;
+          if (typeof port?.portName !== "string" || !port.portName.trim() ||
+              !["vid", "pid"].every(key => port[key] === null || whole(port[key], 0, 65535)) ||
+              !(port.serialNumber === null || typeof port.serialNumber === "string") ||
+              !whole(config.baudRate, 1, 4294967295) || !whole(config.dataBits, 5, 8) ||
+              !whole(config.stopBits, 1, 2) || !["none", "odd", "even"].includes(config.parity) ||
+              !["none", "hardware", "software"].includes(config.flowControl)) {
+            throw error("invalidArgument", "open", "线路参数无效");
+          }
+          if (config.dataBits === 5 && config.stopBits === 2) {
+            throw error("unsupportedConfig", "open", "5 数据位不能配 2 停止位", port.portName);
+          }
+        }
+
+        function scheduleRepeat() {
+          const task = status.repeat;
+          if (!task || !repeatData || status.phase !== "open") return;
+          repeatTimer = setTimeout(() => {
+            if (status.phase !== "open" || status.repeat?.repeatId !== task.repeatId) return;
+            loopback(repeatData, "repeat");
+            scheduleRepeat();
+          }, task.intervalMs);
+        }
+        function endRepeat() {
+          if (!status.repeat) return;
+          clearTimeout(repeatTimer);
+          info("repeatStopping");
+          status.repeat = null;
+          repeatData = null;
+          info("repeatStopped");
+        }
+        function recheckOpening(id) {
+          setTimeout(() => {
+            if (status.sessionId !== id || status.phase !== "opening") return;
+            const selected = status.config.port;
+            const actual = available.find(port => port.portName === selected.portName);
+            const changed = actual && ["vid", "pid", "serialNumber"].some(key =>
+              selected[key] != null && selected[key] !== "" && selected[key] !== actual[key]);
+            const failure = listError ? error("io", "open", listError)
+              : !actual ? error("unavailable", "open", "串口已从列表消失")
+              : changed ? error("stale", "open", "端口标识已更改，请重新选择") : null;
+            status.lastError = failure;
+            status.phase = failure ? "faulted" : "open";
+            info(failure ? "faulted" : "opened", failure?.message ?? null);
+            persist();
+          }, 220);
+        }
+        function finishClosing() {
+          setTimeout(() => {
+            if (status.phase !== "closing") return;
+            const failure = status.lastError && status.lastError.code !== "writeTimeout";
+            status.phase = failure ? "faulted" : "closed";
+            info(status.phase, failure ? status.lastError.message : null);
+            persist();
+          }, 120);
+        }
+        function beginClose(failure = null) {
+          status.phase = "closing";
+          if (failure) status.lastError = failure;
+          info("closing");
+          endRepeat();
+          persist();
+          finishClosing();
+        }
+
+        function view(afterSeq) {
+          if (!u64(afterSeq) || BigInt(afterSeq) > BigInt(status.latestSeq)) throw { ...invalidArgument };
+          const after = BigInt(afterSeq);
+          const firstSeq = records[0]?.seq ?? "0";
+          const next = [];
+          let size = 0;
+          for (const record of records) {
+            if (BigInt(record.seq) <= after) continue;
+            if (next.length === limits.pageRecords || size + record.byteLength > limits.pageBytes) break;
+            next.push(record);
+            size += record.byteLength;
+          }
+          const nextAfter = next.at(-1)?.seq ?? afterSeq;
+          const gap = BigInt(firstSeq) - after - 1n;
+          viewPeak.records = Math.max(viewPeak.records, next.length);
+          viewPeak.bytes = Math.max(viewPeak.bytes, size);
+          const response = structuredClone({ status, firstSeq, nextAfter, gap: String(gap > 0n ? gap : 0n),
+            hasMore: BigInt(nextAfter) < BigInt(status.latestSeq), records: next });
+          if (!heldView || heldView.active) return response;
+          heldView.active = true;
+          return heldView.wait.then(() => response);
+        }
+        const commands = {
+          serial_list_ports() {
+            if (listError) throw error("io", "list", listError, null);
+            return structuredClone(available);
+          },
+          serial_status: copyStatus,
+          serial_view: (request) => view(request?.afterSeq),
+          serial_open(request) {
+            if (["opening", "open", "closing"].includes(status.phase)) throw error("busy", "open", "串口正忙");
+            checkConfig(request?.config);
+            const { config, expectedSessionId } = request;
+            if (!(expectedSessionId === null || isId(expectedSessionId))) throw error("invalidArgument", "open", "预期会话号无效");
+            if (expectedSessionId !== status.sessionId) throw error("stale", "open", "会话已变更");
+            const sessionId = String(BigInt(status.sessionId ?? "0") + 1n);
+            status = { ...initialStatus, platform: status.platform, latestSeq: status.latestSeq,
+              sessionId, config: structuredClone(config), phase: "opening" };
+            sessionRepeat = null;
+            info("opening");
+            persist();
+            recheckOpening(sessionId);
+            return copyStatus();
+          },
+          serial_close(request) {
+            checkId(request, "close");
+            if (status.phase === "opening" || status.phase === "open") beginClose();
+            return copyStatus();
+          },
+          serial_send(request) {
+            checkWrite(request, "write");
+            loopback(request.data, "manual");
+            return { sessionId: status.sessionId, written: request.data.length };
+          },
+          serial_start_repeat(request) {
+            checkWrite(request, "repeat");
+            if (status.repeat) throw error("busy", "repeat", "已有定时任务");
+            if (!whole(request.intervalMs, 50, 3600000)) throw error("invalidArgument", "repeat", "定时间隔无效");
+            repeatData = request.data.slice();
+            sessionRepeat = String(++latestRepeat);
+            status.repeat = { repeatId: sessionRepeat, state: "running",
+              intervalMs: request.intervalMs, byteLength: repeatData.length };
+            info("repeatStarted");
+            scheduleRepeat();
+            persist();
+            return copyStatus();
+          },
+          serial_stop_repeat(request) {
+            checkId(request, "repeat");
+            if (!isId(request.repeatId)) throw error("invalidArgument", "repeat", "任务号无效");
+            if (sessionRepeat !== request.repeatId) {
+              throw error("stale", "repeat", "定时任务已变更");
+            }
+            endRepeat();
+            persist();
+            return copyStatus();
+          },
+        };
+
+        if (status.phase === "opening") recheckOpening(status.sessionId);
+        if (status.phase === "closing") finishClosing();
+        scheduleRepeat();
+        if (new URLSearchParams(location.search).has("serial-test")) {
+          window.__serialPreview = {
+            metrics: () => ({ calls: { ...calls }, viewPeak: { ...viewPeak }, records: records.length, bytes, held: !!heldView?.active }),
+            status: copyStatus,
+            setPorts: (list) => { available = structuredClone(list); },
+            failList: (why) => { listError = why; },
+            holdView() {
+              let release;
+              const wait = new Promise(resolve => { release = resolve; });
+              heldView = { active: false, wait, release };
+            },
+            releaseView() { heldView?.release(); heldView = null; },
+            inject(direction, hex, count = 1) {
+              for (let i = 0; i < count; i++) record(direction, hex, { origin: direction === "TX" ? "manual" : null });
+            },
+            disconnect() { beginClose(error("disconnected", "read", "驱动报告设备断开")); },
+          };
+        }
+        return (command, args) => {
+          calls[command] = (calls[command] ?? 0) + 1;
+          return commands[command](args?.request);
+        };
+      }
+
+      const serial = createSerialPreview(serialContract);
+
       const SAMPLE = [
         { p: "[TX] 000123 发送 ", d: "01 A5 3F 2B 90 11 4C 1A", t: "" },
         { p: "[RX] 000124 接收 ", d: "01 A5 40 2B 90 11 4C 1B", t: "" },
@@ -62,6 +309,20 @@
         other: { packets: 0, bytes: 0, lastAt: 0, mbps: 0 },
       });
       let receiver = emptyReceiver();
+      const emptyDebug = (generation) => ({ generation, live: false, recording: false, responding: false,
+        archiving: false, repeat: false, local: "", peers: [], connections: [], tx: 0, rx: 0, first: 0, last: 0, gap: 0, lines: [] });
+      let debug = emptyDebug(0);
+      let debugTimer;
+      function debugSend({ data, peer }) {
+        debug.tx += data.length;
+        debug.lines.push({ id: ++debug.last, at: Date.now(), kind: "TX", peer, hex: toHex(data), note: "" });
+        if (debug.lines.length > 128) debug.lines.shift();
+        debug.first = debug.lines[0].id;
+      }
+      function stopDebugRepeat() {
+        clearInterval(debugTimer);
+        debug.repeat = false;
+      }
       let logSeq = 0;
       const logs = [];
       const frameCache = new Map();
@@ -118,6 +379,7 @@
         },
         transformCallback: (cb) => cb,
         invoke: async (cmd, args) => {
+          if (cmd.startsWith("serial_")) return serial(cmd, args);
           switch (cmd) {
             // 无边框窗口按钮在预览中只验证可点击，不操作浏览器窗口
             case "plugin:window|close":
@@ -189,10 +451,30 @@
                 { name: "lo0", ip: "127.0.0.1", isLoopback: true },
               ];
 
-            case "tool_activity": return [receiver.running ? "监听中" : null, null];
+            case "tool_activity": return [receiver.running ? "监听中" : null, debug.live ? debug.repeat ? "定时发送中" : "会话中" : null];
             case "debug_addresses": return [["示例网卡","192.168.1.42"],["回环","127.0.0.1"],["回环","::1"]];
-            case "debug_view": return {generation:0,live:false,repeat:false,recording:false,responding:false,local:"",peers:[],tx:0,rx:0,first:0,lines:[]};
-            case "debug_open": throw new Error("请在桌面程序中打开网络调试会话");
+            case "debug_view": {
+              const after = args?.generation === debug.generation ? args.after : 0;
+              return { ...debug, lines: debug.lines.filter(line => line.id > after), gap: Math.max(0, debug.first - after - 1) };
+            }
+            case "debug_open":
+              if (args.mode !== "udp") throw new Error("请在桌面程序中打开 TCP 调试会话");
+              stopDebugRepeat();
+              debug = { ...emptyDebug(debug.generation + 1), live: true, local: args.local };
+              return null;
+            case "debug_close":
+              stopDebugRepeat();
+              debug.live = false;
+              return null;
+            case "debug_send":
+              if (!debug.live) throw new Error("会话未打开");
+              if (args.interval) {
+                stopDebugRepeat();
+                debug.repeat = true;
+                debugTimer = setInterval(() => debugSend(args), args.interval);
+              } else debugSend(args);
+              return null;
+            case "debug_stop_repeat": stopDebugRepeat(); return null;
             case "scan_adapters": return [{name:"示例网卡",ip:"192.168.1.42",cidr:"192.168.1.0/24"}];
             case "scan_plan":
               if(args.cidr!=="192.168.1.0/24") throw new Error("浏览器预览使用固定的示例网段");

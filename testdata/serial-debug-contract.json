@@ -1,0 +1,71 @@
+{
+  "initialStatus": {
+    "platform": "windows",
+    "phase": "closed",
+    "sessionId": null,
+    "config": null,
+    "repeat": null,
+    "rxBytes": "0",
+    "txBytes": "0",
+    "rxCount": "0",
+    "txCount": "0",
+    "latestSeq": "0",
+    "lastError": null
+  },
+  "invalidArgument": {
+    "code": "invalidArgument",
+    "stage": "view",
+    "message": "游标无效",
+    "portName": null,
+    "osCode": null,
+    "written": null,
+    "transferUnknown": false
+  },
+  "validCursors": [
+    "0",
+    "1",
+    "9007199254740993",
+    "18446744073709551615"
+  ],
+  "invalidCursors": [
+    "",
+    "01",
+    "-1",
+    "18446744073709551616",
+    1
+  ],
+  "invalidSend": {
+    "request": {
+      "sessionId": "1",
+      "data": [
+        256
+      ]
+    }
+  },
+  "ports": [
+    {
+      "portName": "COM2",
+      "vid": null,
+      "pid": null,
+      "serialNumber": null,
+      "kind": "unknown",
+      "manufacturer": null,
+      "product": null
+    },
+    {
+      "portName": "COM12",
+      "vid": 4660,
+      "pid": 43981,
+      "serialNumber": "A012345",
+      "kind": "usb",
+      "manufacturer": "测试仪器厂",
+      "product": "USB 串口适配器"
+    }
+  ],
+  "limits": {
+    "maxRecords": 2048,
+    "maxBytes": 2097152,
+    "pageRecords": 128,
+    "pageBytes": 65536
+  }
+}

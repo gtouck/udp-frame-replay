@@ -1,0 +1,354 @@
+.serial-debug {
+  grid-area: 2 / 1 / -1 / -1;
+  display: grid;
+  grid-template-columns: clamp(224px, 22vw, 300px) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-areas: "line records" "line composer";
+  gap: var(--page-gutter);
+  min-width: 0;
+  min-height: 0;
+  padding: var(--page-gutter);
+}
+
+.serial-debug[hidden] { display: none; }
+
+.serial-line-panel,
+.serial-records,
+.serial-composer {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--seam);
+  border-radius: var(--r);
+  background: var(--chrome);
+}
+
+.serial-debug h2,
+.serial-parameters legend {
+  margin: 0;
+  color: var(--ink-bright);
+  font: 600 13px/1.35 var(--font-label);
+}
+
+.serial-debug p { margin: 0; }
+.serial-muted { color: var(--ink-dim); }
+.serial-alert { color: var(--sig-error); overflow-wrap: anywhere; }
+
+.serial-line-panel {
+  grid-area: line;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+.serial-settings {
+  display: grid;
+  gap: 8px;
+  padding: 10px var(--panel-inset);
+  font: 12px/1.5 var(--font-label);
+}
+
+.serial-settings:first-child { border-bottom: 1px solid var(--seam); }
+
+.serial-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.serial-line-panel .select {
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
+.serial-port-meta {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 2px 8px;
+  margin: 0;
+  font: 11px/1.5 var(--font-data);
+}
+
+.serial-port-meta dt {
+  color: var(--ink-dim);
+  font-family: var(--font-label);
+}
+
+.serial-port-meta dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.serial-parameters {
+  min-inline-size: 0;
+  margin: 10px 0 0;
+  border: 0;
+}
+
+.serial-parameters legend { padding: 0; }
+
+.serial-parameters > label,
+.serial-baud-row {
+  display: grid;
+  grid-template-columns: 4em minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+}
+
+.serial-baud { position: relative; min-width: 0; }
+.serial-baud input.input { padding-inline-end: 28px; }
+/* 保留选择器的完整锚点宽度，只将箭头区域交给它处理点击。 */
+.serial-baud select.select {
+  position: absolute;
+  inset: 0;
+  clip-path: inset(0 0 0 calc(100% - 26px));
+  justify-content: space-between;
+}
+.serial-baud:has(select:focus-visible) { outline: 2px solid var(--sig-compute); border-radius: var(--r); }
+
+.serial-connection {
+  display: grid;
+  row-gap: 5px;
+  min-width: 0;
+  padding: 9px var(--panel-inset);
+  border-top: 1px solid var(--seam);
+  font: 12px/1.45 var(--font-label);
+}
+
+.serial-session-state { font-weight: 600; }
+.serial-session-state[data-phase="open"] { color: var(--sig-live); }
+.serial-session-state[data-phase="faulted"] { color: var(--sig-error); }
+.serial-summary {
+  color: var(--ink-dim);
+  font: 11px/1.5 var(--font-data);
+  overflow-wrap: anywhere;
+  max-height: 6em;
+  overflow: auto;
+  user-select: text;
+}
+.serial-connection-error {
+  max-height: 5em;
+  overflow: auto;
+  user-select: text;
+}
+
+.serial-action.btn:not(:disabled) {
+  color: var(--sig-live);
+  border-color: var(--insert-border);
+}
+
+.serial-records {
+  grid-area: records;
+  display: flex;
+  flex-direction: column;
+}
+
+.serial-debug :is(.serial-record-toolbar, .serial-composer-toolbar) {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  min-height: 32px;
+}
+
+.serial-inline-controls {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.serial-inline-controls label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font: 12px var(--font-label);
+}
+
+.serial-inline-controls .select {
+  width: auto;
+  min-width: 5em;
+}
+
+.serial-counts {
+  flex: none;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  padding: 5px var(--panel-inset);
+  border-bottom: 1px solid var(--seam);
+  font: 11px/1.4 var(--font-label);
+  color: var(--ink-dim);
+}
+
+.serial-counts b {
+  color: var(--ink-bright);
+  font: 500 11px var(--font-data);
+}
+
+.serial-counts .serial-gap { color: var(--sig-replace); }
+.serial-record-error { padding: 4px var(--panel-inset); }
+
+.serial-table {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+
+.serial-record-columns,
+.serial-record-row {
+  display: grid;
+  grid-template-columns: 12ch 4ch minmax(5em, 19%) 8ch minmax(0, 1fr);
+  column-gap: clamp(5px, 1vw, 12px);
+  align-items: center;
+  padding-inline: var(--panel-inset);
+  font: 12px/1.35 var(--font-data);
+}
+
+.serial-record-columns {
+  min-height: 26px;
+  flex: none;
+  color: var(--ink-dim);
+  border-bottom: 1px solid var(--seam);
+}
+
+.serial-record-scroll {
+  flex: 1;
+  background: var(--screen);
+}
+
+.serial-record-scroll .overlay-scroll-viewport { overflow-anchor: none; }
+.serial-record-rows { position: relative; }
+
+.serial-record-row {
+  position: absolute;
+  inset: 0 0 auto;
+  border-bottom: 1px solid var(--row-divider);
+}
+
+.serial-record-row:hover,
+.serial-record-row:focus-within { background: var(--row-hover); }
+.serial-record-row time,
+.serial-record-length,
+.serial-record-row[data-direction="SYS"] { color: var(--ink-dim); }
+.serial-record-row[data-direction="RX"] b { color: var(--sig-live); }
+.serial-record-row[data-direction="TX"] b { color: var(--sig-compute); }
+
+.serial-record-port,
+.serial-record-content,
+.serial-record-bytes {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+.serial-record-bytes {
+  display: block;
+  width: 100%;
+  padding: 2px;
+  text-align: left;
+  font: inherit;
+  color: var(--ink-bright);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.serial-record-bytes:hover { text-decoration: underline; }
+.serial-record-bytes:focus-visible { outline-offset: -1px; }
+.serial-debug .serial-empty { padding: 10px var(--panel-inset); color: var(--ink-dim); }
+
+.serial-composer { grid-area: composer; }
+
+.serial-compose-body {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  padding: 7px var(--panel-inset);
+}
+
+.serial-compose-body textarea {
+  height: clamp(50px, 8.5vh, 88px);
+  resize: none;
+  font: 13px/1.5 var(--font-data);
+  user-select: text;
+}
+
+.serial-preview {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  padding: 5px 7px;
+  border: 1px solid var(--seam);
+  background: var(--screen);
+  color: var(--ink-dim);
+  font: 11px/1.4 var(--font-label);
+}
+
+.serial-preview-meta,
+.serial-preview-data {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 3px 12px;
+  min-width: 0;
+}
+
+.serial-preview-meta strong { color: var(--ink-bright); }
+
+.serial-preview-target {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-data);
+}
+
+.serial-preview-data code {
+  min-width: 0;
+  color: var(--ink-bright);
+  font: 12px/1.45 var(--font-data);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.serial-composer-footer {
+  display: grid;
+  gap: 4px;
+  border-top: 1px solid var(--seam);
+  padding: 6px var(--panel-inset);
+  font: 12px/1.4 var(--font-label);
+}
+
+.serial-composer-footer > p {
+  max-height: 3em;
+  overflow: auto;
+}
+
+.serial-send-actions,
+.serial-interval {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 8px;
+  min-width: 0;
+}
+
+.serial-interval .input { width: 10ch; }
+.serial-interval > span { color: var(--ink-dim); }
+.serial-repeat { color: var(--sig-live); }
+.serial-debug [aria-invalid="true"] { border-color: var(--sig-error); }
+
+@media (max-width: 760px) {
+  .serial-debug {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 280px minmax(230px, 1fr) auto;
+    grid-template-areas: "line" "records" "composer";
+    overflow: auto;
+  }
+}
