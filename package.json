@@ -1,7 +1,7 @@
 {
   "name": "data-perf",
   "version": "1.0.0",
-  "description": "数据帧回放工具 — 按帧解析十六进制数据文件并经 UDP 单播/组播发送",
+  "description": "运控测试助手 — 支持回放发送、接收监测、网络诊断与网络调试",
   "private": true,
   "type": "module",
   "scripts": {

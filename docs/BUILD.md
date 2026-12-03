@@ -186,7 +186,7 @@ macOS 15 起有「本地网络隐私」：未授权的 App 发往同一局域网
 验证是否合并成功：
 
 ```bash
-plutil -p "src-tauri/target/release/bundle/macos/数据帧回放工具.app/Contents/Info.plist" \
+plutil -p "src-tauri/target/release/bundle/macos/运控测试助手.app/Contents/Info.plist" \
   | grep NSLocalNetwork
 ```
 
