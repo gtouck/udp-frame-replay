@@ -122,7 +122,7 @@ html[data-theme="win98"] {
     color: #696969;
     text-shadow: 1px 1px white;
   }
-  & .check input, & .rule-toggle input { accent-color: #000080; }
+  --checkbox-accent: #000080;
   & .rule { background: var(--chrome); box-shadow: inset 1px 1px white; }
   & :is(.screen-head, .frame-columns) {
     background: var(--chrome);

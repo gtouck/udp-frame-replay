@@ -1,6 +1,6 @@
 .rate-trigger { flex: none; white-space: nowrap; }
 .rx-stats .rate-trigger { margin-inline-start: 6px; }
-.rate-content { padding: 10px 14px; display: grid; gap: 5px; overflow: auto; }
+.rate-content { padding: 10px var(--panel-inset); display: grid; gap: 5px; overflow: auto; }
 .rate-empty, .rate-content p { margin: 0; font: 12px/1.6 var(--font-label); }
 .rate-empty, .rate-readout time { color: var(--ink-dim); }
 .rate-readout { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 14px; }

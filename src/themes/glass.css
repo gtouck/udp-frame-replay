@@ -236,12 +236,12 @@
 /* 接收页让原生亚克力从面板之间透出，数据表保留较厚的阅读底色。 */
 :root[data-theme="glass"] {
   & .receiver, & .rx-tables { background:transparent; }
-  & .receiver { gap:6px; padding:6px 8px 0; }
+  & .receiver { gap:var(--page-gutter); padding:var(--page-gutter) var(--page-gutter) 0; }
   & :is(.rx-controls, .rx-stats, .rx-tables > .screen) {
     background:var(--glass-material); border:1px solid var(--seam);
     border-radius:10px; box-shadow:var(--glass-rim);
   }
-  & .rx-controls { padding:8px 12px; }
+  & .rx-controls { padding:8px var(--panel-inset); }
   & .rx-tables { gap:7px; }
   & .rx-stats { overflow:hidden; }
   & .rx-tables .screen-body { background:var(--screen); }

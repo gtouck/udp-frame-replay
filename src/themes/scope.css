@@ -92,7 +92,7 @@ html[data-theme="scope"] {
     box-shadow: var(--scope-slot);
   }
 
-  & :is(.check, .rule-toggle) input { accent-color: var(--sig-live); }
+  --checkbox-accent: var(--sig-live);
   & .segment[aria-pressed="true"] {
     color: var(--sig-live);
     background: #172822;

@@ -1,4 +1,4 @@
-.debug-view {grid-area:2 / 1 / -1 / -1;display:grid;grid-template-columns:clamp(220px,19vw,270px) minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;gap:6px;padding:6px;min-height:0;}
+.debug-view {grid-area:2 / 1 / -1 / -1;display:grid;grid-template-columns:clamp(220px,19vw,270px) minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;gap:var(--page-gutter);padding:var(--page-gutter);min-height:0;}
 .debug-view[data-collapsed=true] {grid-template-columns:30px minmax(0,1fr);}
 .debug-view[hidden],.debug-settings[hidden]{display:none;}
 .debug-config,.debug-log,.debug-composer{border:1px solid var(--seam);border-radius:var(--r);background:var(--chrome);min-width:0;}
@@ -10,7 +10,7 @@
 .debug-file-picker .btn { flex:none; }
 .debug-file-picker span { min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink-dim); }
 .debug-config .debug-collapse{position:absolute;top:5px;right:4px;width:21px;padding:0;}
-.debug-settings section{padding:10px 12px 12px;border-bottom:1px solid var(--seam);display:grid;gap:8px;}
+.debug-settings section{padding:10px var(--panel-inset) var(--panel-inset);border-bottom:1px solid var(--seam);display:grid;gap:8px;}
 .debug-settings section:last-child{border-bottom:0;}
 .debug-settings h2{font:600 13px var(--font-label);color:var(--ink-bright);margin:0;}
 .debug-fields{display:grid;gap:7px;}

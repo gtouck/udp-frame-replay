@@ -56,6 +56,10 @@
   --font-data: "IBM Plex Mono", Consolas, Menlo, var(--font-cjk), monospace;
 
   --r: 3px; /* 仪器的圆角很紧 */
+  --checkbox-accent: var(--sig-compute);
+  --control-height: 26px;
+  --page-gutter: 8px;
+  --panel-inset: 12px;
   --row-h: 22px;
   --config-w: 330px; /* 左侧操作面板宽度：够放下一行两个短字段 */
 }
@@ -701,6 +705,7 @@ body {
   width: 100%;
   min-width: 0;
 }
+input.input, select.select { height: var(--control-height); }
 .input:focus,
 .select:focus {
   border-color: var(--seam-lit);
@@ -846,8 +851,8 @@ body {
   color: var(--ink);
   cursor: pointer;
 }
+input[type="checkbox"] { accent-color: var(--checkbox-accent); }
 .check input {
-  accent-color: var(--sig-compute);
   margin: 0;
 }
 
@@ -886,7 +891,6 @@ body {
   min-width: 0;
 }
 .rule-toggle input {
-  accent-color: var(--sig-compute);
   margin: 0;
   flex: none;
 }
@@ -1076,7 +1080,7 @@ body {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 5px 10px;
+  padding: 5px var(--panel-inset);
   background: var(--chrome);
   border-bottom: 1px solid var(--seam);
   flex: none;
@@ -1896,7 +1900,7 @@ body {
   align-items: center;
   gap: 10px;
   flex: none;
-  padding: 10px 12px;
+  padding: 10px var(--panel-inset);
   border-bottom: 1px solid var(--seam);
   background: linear-gradient(180deg, var(--bar-top) 0%, var(--chrome) 100%);
 }
@@ -1910,7 +1914,7 @@ body {
   color: var(--ink);
 }
 
-.help-body { padding:4px 16px 16px; user-select:text; }
+.help-body { padding:4px var(--panel-inset) 16px; user-select:text; }
 
 .help-sec {
   padding-top: 14px;

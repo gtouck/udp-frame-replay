@@ -1,5 +1,5 @@
 .analysis-dialog .dialog-subtitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.analysis-body { display:flex; flex-direction:column; gap:8px; min-height:0; overflow:auto; padding:12px; font:13px var(--font-label); }
+.analysis-body { display:flex; flex-direction:column; gap:8px; min-height:0; overflow:auto; padding:var(--panel-inset); font:13px var(--font-label); }
 .analysis-body p { margin:4px 0; }
 .analysis-body details { border-bottom:1px solid var(--seam); padding-bottom:8px; }
 .analysis-body summary { cursor:pointer; }
@@ -8,7 +8,7 @@
 .analysis-tools input { width:6em; }
 .analysis-dialog .analysis-tools > label { display:inline-flex; flex-direction:row; align-items:center; gap:6px; white-space:nowrap; }
 .analysis-dialog .analysis-tools > label :is(.input,.select),
-.analysis-dialog details .btn { width:auto; height:26px; box-sizing:border-box; margin:0; }
+.analysis-dialog details .btn { width:auto; height:var(--control-height); box-sizing:border-box; margin:0; }
 .analysis-dialog .analysis-tools > label input.input { width:6em; }
 .analysis-body details p { margin:6px 0 8px; }
 .analysis-reset { align-self:flex-start; }
