@@ -53,6 +53,10 @@ pub fn run() {
                 .expect("tauri.conf.json 里缺少窗口配置");
 
             let builder = tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?;
+            #[cfg(not(debug_assertions))]
+            let builder = builder.initialization_script(
+                "window.addEventListener('contextmenu', event => event.preventDefault());",
+            );
             #[cfg(windows)]
             let builder = {
                 use tauri::window::{Color, Effect, EffectsBuilder};
